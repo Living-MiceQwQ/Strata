@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "strata",
+  "version": "${version}",
+  "name": "Strata",
+  "description": "An agent built from layers: an LLM brain on the Numen body, a deterministic tactical backend, and long-term memory. First target is a verifiable survival vertical slice.",
+  "authors": [
+    "buckx"
+  ],
+  "contact": {
+    "homepage": "https://github.com/",
+    "sources": "https://github.com/"
+  },
+  "license": "LGPL-3.0-only",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.strata.StrataMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=${loader_version}",
+    "fabric-api": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=${java_version}",
+    "numen_api": "*",
+    "numen": "*"
+  }
+}

@@ -1,0 +1,33 @@
+// Redirects every reference to the unreachable maven.neoforged.net repository to the
+// local relay (tools/neoforged_proxy.py), which fetches the same paths through a public
+// proxy. The repository path is preserved, so /releases, /mojang-meta and /snapshots all
+// keep working. Used only while building the pinned Numen checkout on this machine:
+//
+//   python tools/neoforged_proxy.py 8099
+//   cd ../minecraft-numen-audit
+//   ./gradlew ... --init-script ../Strata/tools/gradle/neoforged-mirror.init.gradle
+//
+// Nothing here changes what is built, only where the build tool downloads it from.
+
+def redirect(repository) {
+    if (!(repository instanceof org.gradle.api.artifacts.repositories.MavenArtifactRepository)) {
+        return
+    }
+    def url = repository.url
+    if (!url.toString().contains('maven.neoforged.net')) {
+        return
+    }
+    def path = url.path ?: '/'
+    if (!path.startsWith('/')) {
+        path = '/' + path
+    }
+    repository.url = uri('http://127.0.0.1:8099' + path)
+    repository.allowInsecureProtocol = true
+}
+
+allprojects { project ->
+    project.repositories.all { redirect(it) }
+    project.repositories.whenObjectAdded { redirect(it) }
+    project.buildscript.repositories.all { redirect(it) }
+    project.buildscript.repositories.whenObjectAdded { redirect(it) }
+}

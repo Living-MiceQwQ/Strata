@@ -1,0 +1,12 @@
+.gradle/
+build/
+runs/
+.numen-maven/
+.artifacts/
+.server/
+.idea/
+*.iml
+*.log
+node_modules/
+.build/
+tools/.proxy-cache/

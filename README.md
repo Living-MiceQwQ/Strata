@@ -1,0 +1,56 @@
+# Strata
+
+运行在 Minecraft Java Edition 里的自主 Agent：上层由 LLM 负责目标、记忆与任务规划，下层用确定性的战术后端处理战斗与高频身体动作。
+
+首发基线：**Minecraft 1.21.11 + Fabric + Java 21**。Agent 身体使用 Numen 的服务端 `NumenPlayer`，由 Numen 的身体调度器统一仲裁控制权；Strata 以 Numen 插件形态接入，不重复实现身体和 Agent Loop。
+
+## 当前进度
+
+- 阶段0（研究与决策冻结）：已完成——调研、术语表、4 份 ADR、版本锁定、能力矩阵、许可记录。
+- 阶段1（兼容性骨架）：**已完成**——Strata 工程、固定提交的 Numen 制品、自定义任务/事件/API 组、服务端验证（身体生成、任务执行、MCP 接管与交还后内脑恢复）。证据：[docs/progress/phase-1.md](docs/progress/phase-1.md)。
+- 阶段2（Numen 身体端口）：下一阶段。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/development-plan.md](docs/development-plan.md) | 正式开发准备路线：边界、阶段、验收门槛 |
+| [docs/roadmap.md](docs/roadmap.md) | 路线概览 |
+| [docs/build-lock.md](docs/build-lock.md) | 构建锁定：版本、坐标、SHA-256、网络绕行 |
+| [docs/progress/phase-1.md](docs/progress/phase-1.md) | 阶段1 完成记录与验证证据 |
+| [docs/capability-ownership.md](docs/capability-ownership.md) | 能力归属矩阵 |
+| [docs/research/](docs/research/) | 生态调研、Numen 插件/身体端口契约、VexBot 版本审计 |
+| [GLOSSARY.md](GLOSSARY.md) | 术语表 |
+| [docs/adr/](docs/adr/) | 架构决策记录 |
+
+## 构建
+
+```powershell
+# 1. 发布固定提交的 Numen 制品到本地 maven（详见 docs/build-lock.md）
+#    本机访问不了 maven.neoforged.net 时，先起本地中继：
+python tools/neoforged_proxy.py 8099
+cd ../minecraft-numen-audit
+.\gradlew.bat :store:publish :ai:publish :script:publish :agent:publish :permission:publish `
+  :lua:publish :mcp:publish :ui:publish :numen-api:common:publish :numen-api:fabric:publish `
+  :numen:common:publish :numen:fabric:publish `
+  -Plocal_maven_url=C:/Users/buckx/Desktop/Strata/.numen-maven `
+  --init-script C:/Users/buckx/Desktop/Strata/tools/gradle/neoforged-mirror.init.gradle `
+  --no-daemon --console=plain
+
+# 2. 构建 Strata
+cd ../Strata
+.\gradlew.bat build
+```
+
+## 验证
+
+阶段1 的服务端验证脚本在 `tools/`：
+
+- `python tools/verify_phase1.py`：自起专用服务器 + 无头主人客户端 + 探针任务（需要 `.server/` 与其中的 mineflayer 依赖）。
+- `python tools/attach_and_probe.py <server-log>`：对已运行的服务端做同样的探针。
+- `python tools/mcp_probe.py --token <token> --companion <name>`：MCP 接管/交还。
+- `python tools/mock_llm.py 8899`：无真实 key 时验证内脑的确定性桩模型。
+
+## 许可
+
+Strata 自身以 LGPL-3.0-only 发布（待最终确认）。运行期依赖 Numen（LGPL-3.0-only）；VexBot 只作为固定版本的黑盒基准，其代码移植受许可证据限制，见 [docs/build-lock.md](docs/build-lock.md)。

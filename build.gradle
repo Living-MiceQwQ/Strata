@@ -1,0 +1,88 @@
+plugins {
+    // Same Loom variant as the pinned Numen branch: MC 1.21.11 is still obfuscated,
+    // so the remap flavour is the one that compiles against official Mojang mappings.
+    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    // The pinned Numen API artifacts published from the local 1.21.11 checkout.
+    // See docs/progress/phase-1.md for the exact build/publish command.
+    maven {
+        name = 'localNumen'
+        url = uri("${rootDir}/.numen-maven")
+    }
+    mavenCentral()
+    maven {
+        name = 'Fabric'
+        url = 'https://maven.fabricmc.net/'
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Numen public API: the slim common jar uses official Mojang names, so it is a plain
+    // compileOnly dependency (the official third-party sample does the same). The POM
+    // carries the pure-JVM Numen modules (ai, script, agent, permission, ui, lua, mcp).
+    // Strata never compiles against Numen internals.
+    compileOnly "com.dwinovo.numen:numen-api-common-${project.minecraft_version}:${project.numen_version}:api"
+}
+
+loom {
+    runs {
+        server {
+            server()
+            setConfigName('Strata Server')
+            ideConfigGenerated(true)
+            runDir('runs/server')
+        }
+        client {
+            client()
+            setConfigName('Strata Client')
+            ideConfigGenerated(true)
+            runDir('runs/client')
+        }
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+
+    filesMatching('fabric.mod.json') {
+        expand version: project.version,
+               minecraft_version: project.minecraft_version,
+               loader_version: project.loader_version,
+               java_version: project.java_version
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = project.java_version as int
+    options.compilerArgs.add('-parameters')
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(project.java_version as int)
+    }
+    withSourcesJar()
+}
+
+jar {
+    from('LICENSE') {
+        rename { "${it}_${project.archives_base_name}" }
+    }
+}
