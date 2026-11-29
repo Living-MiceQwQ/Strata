@@ -74,14 +74,25 @@
 
 挖掘自然方块在当前默认规则下被允许，所以本轮观察到的是成功路径；拒绝路径的映射由 `BodyAction` 的 `DENIED / NEEDS_CONSENT / SERVER_REFUSED` 三种状态承载，`NumenBodyBackend` 已把 `Mouse.Refusal.Denied/Asks/Server` 一一映射。**尚未在实时服上构造 deny/ask 规则**，留在下一轮与 GameTest 一起做。
 
-## 3. 未完成与阻塞
+## 3. GameTest 可行性调查（结论：当前工具链不可用）
 
-1. **GameTest 受阻（上游 API 缺口）**：Numen 的公共 API 没有「在测试里拉起一个同伴」的入口——`CompanionFactory`、`Companions` 均标 `@Internal` 且被排除在瘦 API jar 外；官方第三方样例也明确记录了同一缺口。可行路径（下一轮）：
-   - 在 **测试源码集** 里用反射调用 `CompanionFactory.spawn/Companions.summon`（只影响测试，不进入生产 ABI，上游改动时测试会响亮失败）；
-   - 建 `src/gametest` 源集 + 独立 gametest 模组 jar（`fabric-gametest` 入口），在 Numen 的 GameTest 运行里加载。
-2. **使用物品停止**：`BodyPort.stopAll()` 走 `Mouse.releaseAll()`（含 `stopUse()`），单元测试覆盖调用顺序；实时服上还缺一个「正在使用物品」的场景（需要给同伴食物/药水，涉及额外世界操作，下一轮用测试夹具做）。
-3. **库存状态断言**：完成挖掘会正常拾取掉落物（`main=minecraft:dirt`），这不是停止残留；GameTest 里应断言「停止本身不改变库存」。
+本轮尝试把 Fabric GameTest 接进 Strata，结论是 **在 1.21.11 + 现有公开制品上跑不起来**，证据如下：
 
-## 4. 下一轮
+1. Minecraft 1.21.11 的官方 client/server/merged jar 里**没有** `net/minecraft/gametest/framework`（只有 `net/minecraft/gametest/Main`）。Loom 缓存、NeoForm 下载的原始 jar 都一致。
+2. Fabric API 的 `fabric-gametest-api-v1:2.0.5+6fc22b9919` 仍按 intermediary 名引用 `class_4516`（GameTestHelper）和 `class_6302`（GameTest 注解）。`class_6302` 在 1.21.11 的 intermediary 映射里不存在，1.21.11 的 NeoForm 重编译产物里也没有 `GameTest` 注解类。
+3. Numen 自己的测试没有走 Fabric 的注解扫描，而是用 `GameTestSuites` 经自建 `fabric-gametest` 入口注册套件，依赖 NeoForm 重编译出的 gametest 类；这条路对第三方插件不开放（`CompanionFactory`/`Companions` 是 `@Internal`，官方第三方样例也记录了「测试里无法拉起同伴」的缺口）。
 
-按第 3 节 1~3 收口，然后写阶段2 完成记录并更新 [build-lock.md](../build-lock.md) 的验证清单。
+尝试过的绕行：从 NFRT 重编译产物抽出 `net/minecraft/gametest/**` 作为本地 jar（162KB），加 `fabric-gametest` 入口、Loom `gameTestServer` 运行配置和 Numen 运行时 jar。编译阶段即失败于 `FabricGameTest`/`GameTest` 不存在，且该缺口在框架层而非配置层，故回退，不保留死代码。
+
+**替代验证**（已执行，见第 2 节）：纯 JVM 单测覆盖端口停止逻辑 + 实时服务端脚本覆盖真实身体的停止行为。若后续要恢复 GameTest，需要先解决 1.21.11 的 gametest 类来源（例如 Numen/NeoForge 测试环境或降级基线），这属于工具链决策，已记录为待决。
+
+## 4. 未完成
+
+1. **使用物品停止**的实时场景：`stopAll()` 走 `Mouse.releaseAll()`（含 `stopUse()`），单测覆盖调用顺序；还缺「正在吃东西/拉弓时取消」的实时证据（需要给同伴食物/弓，涉及测试夹具）。
+2. **权限 deny/ask 的实时用例**：`NumenBodyBackend` 已把 `Mouse.Refusal.Denied/Asks/Server` 映射为 `BodyAction.DENIED/NEEDS_CONSENT/SERVER_REFUSED`；还需用 Numen 权限规则构造这两种裁决（可经 RCON 配规则）。
+3. 库存状态断言（区分「正常拾取」与「停止残留」）。
+4. 若坚持要实现 GameTest，需要先做第 3 节的工具链决策。
+
+## 5. 下一轮
+
+按第 4 节 1~2 收口，并把「权限拒绝」的实时证据补进本文；第 3 节的工具链缺口作为待用户决策项上报。

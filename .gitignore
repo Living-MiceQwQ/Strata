@@ -10,3 +10,4 @@ runs/
 node_modules/
 .build/
 tools/.proxy-cache/
+libs/*.jar
