@@ -4,7 +4,9 @@ import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.task.TaskRecord;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.strata.StrataMod;
+import com.strata.body.BodyAction;
 import com.strata.body.BodyFacts;
+import com.strata.body.BodyPort;
 import com.strata.body.BodyPorts;
 import com.strata.body.NumenBodies;
 import com.strata.probe.DigProbeTaskRecord;
@@ -15,22 +17,12 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Optional;
 
 /**
- * Operator entry points under {@code /numen strata}:
- *
- * <ul>
- *   <li>{@code probe} / {@code probe long} — dispatch the deterministic walk;</li>
- *   <li>{@code stop} — cancel the current Strata task and release the body;</li>
- *   <li>{@code facts} — read the port snapshot (keys held, digging, item use, position).</li>
- * </ul>
- *
- * <p>{@code stop} + {@code facts} together are how the Phase 2 stop semantics are checked
- * on a live body.
+ * Operator entry points under {@code /numen strata}: probe, stop, dig, use, release, facts.
  */
 public final class StrataCommands {
 
@@ -49,20 +41,25 @@ public final class StrataCommands {
                         .executes(context -> stop(context.getSource())))
                 .then(Commands.literal("dig")
                         .executes(context -> dig(context.getSource())))
+                .then(Commands.literal("use")
+                        .executes(context -> use(context.getSource())))
+                .then(Commands.literal("release")
+                        .executes(context -> release(context.getSource())))
                 .then(Commands.literal("facts")
                         .executes(context -> facts(context.getSource())));
     }
 
-    private static int probe(CommandSourceStack source, int distance) {
-        ServerPlayer owner;
+    private static Optional<NumenPlayer> body(CommandSourceStack source) {
         try {
-            owner = source.getPlayerOrException();
+            ServerPlayer owner = source.getPlayerOrException();
+            return NumenBodies.ownedBy(source.getServer(), owner);
         } catch (Exception e) {
-            source.sendFailure(Component.literal("[strata] this command needs a player as its source"));
-            return 0;
+            return Optional.empty();
         }
-        MinecraftServer server = source.getServer();
-        Optional<NumenPlayer> found = NumenBodies.ownedBy(server, owner);
+    }
+
+    private static int probe(CommandSourceStack source, int distance) {
+        Optional<NumenPlayer> found = body(source);
         if (found.isEmpty()) {
             source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
             return 0;
@@ -79,14 +76,7 @@ public final class StrataCommands {
     }
 
     private static int stop(CommandSourceStack source) {
-        ServerPlayer owner;
-        try {
-            owner = source.getPlayerOrException();
-        } catch (Exception e) {
-            source.sendFailure(Component.literal("[strata] this command needs a player as its source"));
-            return 0;
-        }
-        Optional<NumenPlayer> found = NumenBodies.ownedBy(source.getServer(), owner);
+        Optional<NumenPlayer> found = body(source);
         if (found.isEmpty()) {
             source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
             return 0;
@@ -98,22 +88,13 @@ public final class StrataCommands {
             return 0;
         }
         current.get().stop(TaskRecord.StopCause.COMMAND);
-        StrataMod.LOG.info("[strata] command stop issued for {} task={}",
-                body.getUUID(), current.get().publicId());
-        source.sendSuccess(() -> Component.literal("[strata] stop requested for "
-                + current.get().publicId()), false);
+        StrataMod.LOG.info("[strata] command stop issued for {} task={}", body.getUUID(), current.get().publicId());
+        source.sendSuccess(() -> Component.literal("[strata] stop requested for " + current.get().publicId()), false);
         return 1;
     }
 
     private static int dig(CommandSourceStack source) {
-        ServerPlayer owner;
-        try {
-            owner = source.getPlayerOrException();
-        } catch (Exception e) {
-            source.sendFailure(Component.literal("[strata] this command needs a player as its source"));
-            return 0;
-        }
-        Optional<NumenPlayer> found = NumenBodies.ownedBy(source.getServer(), owner);
+        Optional<NumenPlayer> found = body(source);
         if (found.isEmpty()) {
             source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
             return 0;
@@ -122,22 +103,45 @@ public final class StrataCommands {
         BlockPos target = body.blockPosition().below();
         long deadline = body.level().getGameTime() + DigProbeTaskRecord.DEADLINE_TICKS;
         StrataTasks.dispatch(body, new DigProbeTaskRecord(deadline, target));
-        StrataMod.LOG.info("[strata] command dig dispatched for {} target={}",
-                body.getUUID(), target.toShortString());
+        StrataMod.LOG.info("[strata] command dig dispatched for {} target={}", body.getUUID(), target.toShortString());
         source.sendSuccess(() -> Component.literal("[strata] dig stop-probe dispatched to "
                 + body.getName().getString() + " -> " + target.toShortString()), false);
         return 1;
     }
 
-    private static int facts(CommandSourceStack source) {
-        ServerPlayer owner;
-        try {
-            owner = source.getPlayerOrException();
-        } catch (Exception e) {
-            source.sendFailure(Component.literal("[strata] this command needs a player as its source"));
+    private static int use(CommandSourceStack source) {
+        Optional<NumenPlayer> found = body(source);
+        if (found.isEmpty()) {
+            source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
             return 0;
         }
-        Optional<NumenPlayer> found = NumenBodies.ownedBy(source.getServer(), owner);
+        BodyPort port = BodyPorts.of(found.get());
+        BodyAction action = port.use();
+        BodyFacts facts = port.facts();
+        String line = "[strata] use " + action.status() + " (" + action.detail() + ") usingItem=" + facts.usingItem();
+        StrataMod.LOG.info(line);
+        source.sendSuccess(() -> Component.literal(line), false);
+        return 1;
+    }
+
+    private static int release(CommandSourceStack source) {
+        Optional<NumenPlayer> found = body(source);
+        if (found.isEmpty()) {
+            source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
+            return 0;
+        }
+        BodyPort port = BodyPorts.of(found.get());
+        port.stopAll();
+        BodyFacts facts = port.facts();
+        String line = "[strata] released keys=" + facts.heldKeys() + " digging=" + facts.digging()
+                + " usingItem=" + facts.usingItem();
+        StrataMod.LOG.info(line);
+        source.sendSuccess(() -> Component.literal(line), false);
+        return 1;
+    }
+
+    private static int facts(CommandSourceStack source) {
+        Optional<NumenPlayer> found = body(source);
         if (found.isEmpty()) {
             source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
             return 0;

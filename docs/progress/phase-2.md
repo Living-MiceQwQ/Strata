@@ -86,13 +86,26 @@
 
 **替代验证**（已执行，见第 2 节）：纯 JVM 单测覆盖端口停止逻辑 + 实时服务端脚本覆盖真实身体的停止行为。若后续要恢复 GameTest，需要先解决 1.21.11 的 gametest 类来源（例如 Numen/NeoForge 测试环境或降级基线），这属于工具链决策，已记录为待决。
 
-## 4. 未完成
+## 4. 使用物品停止的实测结论
 
-1. **使用物品停止**的实时场景：`stopAll()` 走 `Mouse.releaseAll()`（含 `stopUse()`），单测覆盖调用顺序；还缺「正在吃东西/拉弓时取消」的实时证据（需要给同伴食物/弓，涉及测试夹具）。
+新增 `/numen strata use` 与 `/numen strata release`（直接调用 `BodyPort.use()` / `stopAll()`），用 RCON 给同伴发苹果和弓后实测：
+
+```
+[10:32:04] [strata] use DONE (used miss) usingItem=false        (弓)
+[10:32:06] [strata] released keys=[] digging=false usingItem=false
+```
+
+结论：**`Mouse.use()` 是「点一下」，按下后立即松开**，所以 `usingItem` 在读 facts 时已经是 false——它不能表达「按住使用中」。因此实时服上无法用现有端口 API 构造「正在吃东西/拉弓时被停止」的状态；`stopAll()` 里 `Mouse.releaseAll()` 包含 `stopUse()`，其调用顺序由 `PortLogicTest` 覆盖。
+
+**这暴露了阶段2 的一个真实缺口**：端口缺少「按住使用 / 按住挖掘」的持续动作语义（`use()` 瞬时、`dig()` 是持续但 `Mouse.digging()` 只在 tick 之间为真）。若阶段3 的战术动作需要「按住右键」或「吃食物」，端口应补 `useHold()`/`releaseUse()` 一对方法，并在 `stopAll()` 中释放。已记入下一轮。
+
+## 5. 未完成
+
+1. 按住类动作（`useHold`）与对应的停止证据（见第 4 节）。
 2. **权限 deny/ask 的实时用例**：`NumenBodyBackend` 已把 `Mouse.Refusal.Denied/Asks/Server` 映射为 `BodyAction.DENIED/NEEDS_CONSENT/SERVER_REFUSED`；还需用 Numen 权限规则构造这两种裁决（可经 RCON 配规则）。
 3. 库存状态断言（区分「正常拾取」与「停止残留」）。
 4. 若坚持要实现 GameTest，需要先做第 3 节的工具链决策。
 
-## 5. 下一轮
+## 6. 下一轮
 
-按第 4 节 1~2 收口，并把「权限拒绝」的实时证据补进本文；第 3 节的工具链缺口作为待用户决策项上报。
+1~2 收口；第 3 节的工具链缺口作为待用户决策项上报。
