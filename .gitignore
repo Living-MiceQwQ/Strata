@@ -2,6 +2,7 @@
 build/
 runs/
 .numen-maven/
+.numen-maven-*/
 .artifacts/
 .server/
 .idea/

@@ -42,6 +42,9 @@ public final class StrataEvents {
     }
 
     public static void onDeath(NumenPlayer body) {
+        // A death event can arrive before REMOVE. Clear the Strata-side task slot here so
+        // an operator cannot later cancel a task whose body has already died.
+        StrataTasks.clear(body.getUUID());
         StrataMod.LOG.info("[strata] companion_death name={} uuid={}", body.getName().getString(), body.getUUID());
     }
 

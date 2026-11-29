@@ -1,7 +1,7 @@
 # Strata 构建锁定记录
 
 日期：2026-11-29  
-状态：阶段1 进行中，本文随构建推进补齐校验值。
+状态：阶段1、阶段2 已完成，阶段3 前置兼容性回归已推进到 VexBot 同服启动验证。
 
 本文记录"到底用哪些版本的什么制品来构建 Strata"，使阶段1 的兼容性结论可复现。开发计划要求：Numen 与 VexBot 的 Beta、提交与发布制品关系必须写入构建记录，不能只依赖浮动版本号。
 
@@ -10,7 +10,7 @@
 | 项 | 锁定值 | 说明 |
 | --- | --- | --- |
 | Minecraft Java Edition | `1.21.11` | ADR-0001；仍为混淆版本，需要 remap |
-| Mod Loader | Fabric Loader `0.18.1` | 与 Numen 分支 gradle.properties 一致 |
+| Mod Loader | Fabric Loader `0.19.3` | 满足 VexBot 最低版本；Numen 以命令行覆盖值构建 |
 | Fabric API | `0.139.5+1.21.11` | 同上 |
 | Java | 21（Oracle JDK `21.0.4`，`C:\Program Files\Java\jdk-21`） | 编译与运行 |
 | Gradle | `9.7.1`（wrapper） | 与本机缓存一致 |
@@ -25,23 +25,24 @@
 | 提交 | `977ca0e5c1beaa5e83dc3409c22739e466b6dfec`（2026-11-11，`build(release): Paper 端暂不发布`） |
 | 版本号 | `0.1.5`（gradle.properties） |
 | 源码检出 | `C:\Users\buckx\Desktop\minecraft-numen-audit`（未改动源码） |
+| Fabric Loader 构建覆盖 | `0.19.3`（`--project-prop fabric_loader_version=0.19.3`） |
 | 许可 | LGPL-3.0-only |
 
-发布坐标（本地 maven，`Strata/.numen-maven`）：
+发布坐标（本地 maven，`Strata/.numen-maven-0193`）：
 
 | 制品 | 坐标 | 大小 | SHA-256 |
 | --- | --- | --- | --- |
 | Numen API（通用瘦 jar，Mojang 名） | `com.dwinovo.numen:numen-api-common-1.21.11:0.1.5:api` | 615,132 B | `CEBD5495431D9D17E8A460384A1D0787D168A8A40A928C1784A23CC1C361AD7B` |
-| Numen API（Fabric 瘦 jar） | `com.dwinovo.numen:numen-api-fabric-1.21.11:0.1.5:api` | 613,368 B | `6D0038B7E117B0B086DC989F94316B33A7C06376D84DFE2304221C273A12A0C3` |
+| Numen API（Fabric 瘦 jar） | `com.dwinovo.numen:numen-api-fabric-1.21.11:0.1.5:api` | 613,368 B | `CE3E561CD2DBD044E7A5AAA41B02AEBE5B4A4BAB491134261176A0C97A425CE4` |
 | Numen API（Fabric 完整） | `com.dwinovo.numen:numen-api-fabric-1.21.11:0.1.5` | 6,146,048 B | — |
-| Numen 内容（Fabric，生产 remap，内含 numen_api JiJ） | `com.dwinovo.numen:numen-fabric-1.21.11:0.1.5` | 7,509,372 B | `68D96A8B5EB6EC0FE3515E4C4881F13BE5E8C6FF2D60CD6589CD66F0D0BDB958` |
+| Numen 内容（Fabric，生产 remap，内含 numen_api JiJ） | `com.dwinovo.numen:numen-fabric-1.21.11:0.1.5` | 7,509,375 B | `224011F506B0A3AF5E891EA14B5D1F5914C2FE43B866C7154FE7D5411E51B219` |
 | 纯 JVM 模块 | `numen-{store,ai,script,agent,permission,lua,mcp,ui}-1.21.11:0.1.5` | — | — |
 
 Strata 发行制品：
 
 | 制品 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `strata-0.1.0.jar`（生产 remap，intermediary） | 18,960 B | `80EAF1382146D555376519828565ADDB668885AAC9471A22DB1E7FE741FF040D` |
+| `strata-0.1.0.jar`（生产 remap，intermediary） | 50,849 B | `6BC5D6DCC60AD47DEF05F6064D6EF73315B997120A88FDFFE02915CEC303641C` |
 
 发布命令：
 
@@ -50,10 +51,12 @@ cd C:\Users\buckx\Desktop\minecraft-numen-audit
 .\gradlew.bat :store:publish :ai:publish :script:publish :agent:publish :permission:publish `
   :lua:publish :mcp:publish :ui:publish :numen-api:common:publish :numen-api:fabric:publish `
   :numen:common:publish :numen:fabric:publish `
-  -Plocal_maven_url=C:/Users/buckx/Desktop/Strata/.numen-maven `
-  --init-script C:/Users/buckx/Desktop/Strata/tools/gradle/neoforged-mirror.init.gradle `
+  --project-prop fabric_loader_version=0.19.3 `
+  --project-prop local_maven_url=C:/Users/buckx/Desktop/Strata/.numen-maven-0193 `
   --no-daemon --console=plain
 ```
+
+上面的发布命令只包含 Fabric/common 制品，不把 NeoForge 的无关解析失败混入本次锁定。Numen 发布 jar 的 `fabric.mod.json` 已复核为 `fabricloader >=0.19.3`。
 
 ### 网络绕行（只影响下载来源，不影响构建内容）
 
@@ -76,11 +79,11 @@ cd C:\Users\buckx\Desktop\minecraft-numen-audit
 | 来源 | Modrinth API（`api.modrinth.com/v2/project/vexbot/version`） |
 | 制品位置 | `Strata/.artifacts/vexbot/`（不入库） |
 
-**许可风险（阶段3 前置）**：Modrinth 元数据为 `LicenseRef-All-Rights-Reserved`（monetized、无源码仓库），jar 内无许可正文，仅 `fabric.mod.json` 有 `"license":"MIT"` 字符串。因此当前**不满足"移植 MIT 代码"的证据要求**：在拿到作者书面授权/许可文件前，VexBot 只能作为黑盒基准，不能复制其字节码或反编译源码。详见 `docs/research/2026-11-29-vexbot-pin-audit.md`。
+**许可决策**：Modrinth 元数据仍是 `LicenseRef-All-Rights-Reserved`（monetized、无源码仓库），jar 内也没有许可正文，但用户已提供作者澄清，项目按 MIT 作为 VexBot 的正确许可推进。公开元数据差异仍需在正式发布前归档作者澄清或许可文件。实现阶段可以按 MIT 复用选定算法并保留作者与许可声明，不能把 VexBot 原 jar 直接重新分发为 Strata 的组成部分。详见 `docs/research/2026-11-29-vexbot-pin-audit.md`。
 
-**Loader 版本冲突（阶段3/4 前置）**：VexBot 的 `fabric.mod.json` 声明 `fabricloader >= 0.19.3`，Numen 1.21.11 分支锁定 `0.18.1`。两者不能直接同服；阶段3 前需二选一：升级 Numen 的 loader 并回归，或把 VexBot 放到独立服务器作为黑盒基准。
+**Loader 兼容性回归**：VexBot 的 `fabric.mod.json` 声明 `fabricloader >= 0.19.3`。Numen 源码的默认属性仍是 `0.18.1`，本项目已用 `--project-prop fabric_loader_version=0.19.3` 重新构建 Numen，并把 Strata 基线锁定到 0.19.3。下一项验收是在同一服务端实际装入 VexBot，确认 mixin、假玩家和 Numen 身体同时启动。
 
-**阶段1 处置**：遥测/扩展全程未启用——`vexbot_settings.json` 写 `{"global":{"statsOn":false},"teams":{}}`，JVM 加 `-Dvexbot.stats.url=`，不执行任何 `/vexbot extensions` 子命令。由于 loader 冲突，本阶段没有把 VexBot 真正装进 Numen 测试服（记录为已知缺口，见 `docs/progress/phase-1.md`）。
+**阶段1 处置**：遥测/扩展全程未启用——`vexbot_settings.json` 写 `{"global":{"statsOn":false},"teams":{}}`，JVM 加 `-Dvexbot.stats.url=`，不执行任何 `/vexbot extensions` 子命令。Loader 已完成重建，VexBot 同服启动仍是阶段3 前的下一项实测。
 
 ## 4. Strata 自身
 
@@ -97,5 +100,6 @@ cd C:\Users\buckx\Desktop\minecraft-numen-audit
 - [x] 发布制品的 SHA-256 与文件大小（第 2 节）
 - [x] 专用服务器实际加载日志：`[strata] initializing`、`[strata] Numen gate opened`、`[numen-task] scheduler heartbeat online`
 - [x] 服务端验证结果：生成身体、任务完成（身体移动 2 格，`task_finished status=done`）、事件接收、MCP 接管（`halt EXTERNAL`）与交还（`run_started id=2` 恢复内脑）
+- [x] Numen 以 Loader 0.19.3 重建，Fabric API 与 Minecraft 基线不变
 
 完整证据与时间戳见 [阶段1 完成记录](./progress/phase-1.md)。

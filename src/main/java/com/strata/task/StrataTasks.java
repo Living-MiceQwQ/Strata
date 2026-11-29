@@ -23,8 +23,13 @@ public final class StrataTasks {
     private StrataTasks() {}
 
     public static void dispatch(NumenPlayer body, TaskRecord<?> record) {
-        RUNNING.put(body.getUUID(), record);
+        track(body, record);
         TaskDispatch.setTask(body, record);
+    }
+
+    /** Track a record that Numen will dispatch after the current API call returns. */
+    public static void track(NumenPlayer body, TaskRecord<?> record) {
+        RUNNING.put(body.getUUID(), record);
     }
 
     public static Optional<TaskRecord<?>> current(UUID companion) {

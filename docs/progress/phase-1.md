@@ -106,8 +106,8 @@
 
 - 固定版本 `3.2.5+mc1.21.11` 已下载并校验（见 [build-lock.md](../build-lock.md) 与 [VexBot 审计](../research/2026-11-29-vexbot-pin-audit.md)）。
 - 关闭方式已确认：`vexbot_settings.json` 的 `global.statsOn=false` + JVM `-Dvexbot.stats.url=`；不执行任何 `/vexbot extensions` 子命令。
-- **兼容性发现（影响阶段3/4）**：VexBot 的 `fabric.mod.json` 要求 `fabricloader >= 0.19.3`，而 Numen 1.21.11 分支锁定 `0.18.1`。两者不能直接同服；阶段3 之前需要决定：升级 Numen 的 loader 并回归，或把 VexBot 放在独立服务器/第二身体作为黑盒基准。
-- **许可发现（影响阶段3 的「移植」）**：公开元数据为 ARR、jar 内无许可正文；在没有作者书面授权/许可文件前，不能移植其代码。见 [VexBot 审计](../research/2026-11-29-vexbot-pin-audit.md) 与 [build-lock.md](../build-lock.md)。
+- **兼容性发现**：本记录中的原始验收服使用 Loader 0.18.1，因此没有装入 VexBot。为满足 VexBot 的 `fabricloader >= 0.19.3`，已用命令行覆盖值重建 Numen，并把 Strata 基线更新为 0.19.3。同一服务端的 VexBot 启动回归是阶段3前的下一项实测。
+- **许可决策**：公开元数据仍为 ARR、jar 内无许可正文，但用户已提供作者澄清，项目按 MIT 推进算法复用。正式发布前仍需把作者澄清或许可文件归档，并保留作者与 MIT 声明。见 [VexBot 审计](../research/2026-11-29-vexbot-pin-audit.md) 与 [build-lock.md](../build-lock.md)。
 
 ### 3.6 权限层（抽查）
 
@@ -126,4 +126,4 @@
 
 ## 5. 下一阶段入口
 
-按计划进入阶段2「Numen 身体端口」：把移动、视角、攻击、使用物品、快捷栏、取消/抢占/恢复的语义收成 Strata 自己的 `BodyPort` 适配层，并用 GameTest/服务端用例证明停止后不残留按键、挖掘或使用状态。阶段3 之前先解决 VexBot 的 loader 与许可两个前置。
+阶段2 已完成。进入阶段3 前先用 Loader 0.19.3 的 Numen 服务器完成 VexBot 同服启动回归，再开始同体战术后端的行为规格和实现。

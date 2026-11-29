@@ -1,6 +1,10 @@
 package com.strata;
 
 import com.dwinovo.numen.api.NumenPlugins;
+import com.dwinovo.numen.api.task.BrainChains;
+import com.dwinovo.numen.api.task.reflex.PolicyReflex;
+import com.dwinovo.numen.api.task.reflex.ReflexRegistry;
+import com.strata.tactics.VexCombatChain;
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -8,11 +12,10 @@ import org.slf4j.LoggerFactory;
 /**
  * Strata's Fabric entry point.
  *
- * <p>Strata is a Numen plugin, not a second body implementation: the only thing this
- * initializer does is hand Strata's capability registrations to the Numen public gate
- * ({@link NumenPlugins#register(String, com.dwinovo.numen.api.NumenPlugin)}). Numen owns the
- * companion body, the tick scheduler and the permission layer; Strata contributes tools,
- * tasks, reflexes, events and memory on top.
+ * <p>Strata is a Numen plugin, not a second body implementation. This initializer adds
+ * the experimental tactical chain through Numen's public chain seam and hands the rest
+ * of Strata's capability registrations to the public plugin gate. Numen owns the
+ * companion body, the tick scheduler and the permission layer.
  */
 public final class StrataMod implements ModInitializer {
 
@@ -21,6 +24,12 @@ public final class StrataMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        // Brain instances are created after mod initialization. Registering through the
+        // public chain seam lets the same-body tactical backend sit between Numen's flee
+        // and native mob-defense chains without forking Numen internals.
+        BrainChains.register(29, VexCombatChain::new);
+        ReflexRegistry.register(new PolicyReflex(VexCombatChain.ID,
+                "同一具身体内的 Vex 近战战术反射"));
         LOG.info("[strata] initializing; registering the Numen plugin namespace '{}'", MOD_ID);
         NumenPlugins.register(MOD_ID, StrataPlugin::setup);
     }

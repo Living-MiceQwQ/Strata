@@ -1,6 +1,6 @@
 # 阶段2 计划：Numen 身体端口
 
-状态：待开工（阶段1 已完成，见 [phase-1.md](./phase-1.md)）。  
+状态：已完成（阶段1、阶段2 已完成，见 [phase-1.md](./phase-1.md)）。
 对应计划：[development-plan.md](../development-plan.md) 阶段2。
 
 ## 目标
@@ -51,7 +51,7 @@ public interface BodyPort {
 
 ## 已知前置/风险
 
-- VexBot 与本阶段无关；阶段3 前必须先解决两个前置：
-  1. 许可：没有作者书面授权前不能移植 VexBot 代码（见 [VexBot 审计](../research/2026-11-29-vexbot-pin-audit.md)）。
-  2. Loader：VexBot 要求 `fabricloader >= 0.19.3`，Numen 1.21.11 锁定 `0.18.1`；需决定升级并回归，或让 VexBot 独立跑基准服。
+- VexBot 与本阶段的动作端口实现无关。阶段3 前的兼容性动作已改为：
+  1. 许可按用户提供的作者澄清认定为 MIT，正式发布前归档澄清并保留作者声明。
+  2. Numen 已用 Loader `0.19.3` 重建，下一步在同一服务端装入 VexBot 做 mixin、假玩家和 Numen 身体的启动回归。
 - 身体端口阶段1 已用 `Controls`/`Look` 验证过基本移动；本阶段重点是「停止/抢占不残留」的证明。

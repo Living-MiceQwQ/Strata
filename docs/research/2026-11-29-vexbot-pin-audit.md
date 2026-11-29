@@ -9,7 +9,7 @@
 ## 0. 结论摘要（先看这里）
 
 1. **版本已锁定并校验通过。** Fabric 构建 `3.2.5+mc1.21.11` 已下载到 `.artifacts\vexbot\vexbot-3.2.5+mc1.21.11.jar`，大小 4,072,097 字节，SHA-1/SHA-512 与 Modrinth API **完全一致**。
-2. **许可证存在实质冲突，不能按 MIT 使用。** Modrinth 项目元数据是 `LicenseRef-All-Rights-Reserved`（且 `monetization_status = monetized`、`source_url = null`）；jar 内**没有任何 LICENSE/COPYING/NOTICE 文件**；全 jar 唯一的 MIT 声明是 `fabric.mod.json` 里一个 `"license":"MIT"` 字符串，没有许可正文、没有版权行。结论：**没有可依赖的 MIT 授权证据**，不得复制其字节码/反编译源码进 Strata；VexBot 只能作为「行为参考 + 黑盒基准」。
+2. **许可证存在公开元数据冲突。** Modrinth 项目元数据是 `LicenseRef-All-Rights-Reserved`（且 `monetization_status = monetized`、`source_url = null`）；jar 内**没有任何 LICENSE/COPYING/NOTICE 文件**；全 jar 唯一的 MIT 声明是 `fabric.mod.json` 里一个 `"license":"MIT"` 字符串，没有许可正文、没有版权行。用户已提供作者澄清，项目决策按 MIT 推进选定算法的复用，同时保留该冲突并要求在正式发布前归档作者澄清或许可文件。
 3. **遥测默认开启。** 设置键 `stats`（别名 `telemetry`、`livestats`），默认全局 ON；向 `https://api-mods.icondice.org/rest/v1/rpc/stats4_ingest` 每 200 tick 上报一次。关闭方式：`/vexbot settings stats off`、`vexbot_settings.json` 中 `global.statsOn=false`、或 JVM 参数 `-Dvexbot.stats.url=` 置空。
 4. **扩展下载不是自动行为**，只在执行 `/vexbot extensions pull <id>` 等命令时联网；但 `config/vexbot-extensions.txt` **每次开服被重写**，且默认主机 `https://mods.icondice.org/vexbot-extensions` 在代码里始终追加，**没有配置项能移除它**（`-Dvexbot.extensions.url` 只能追加主机）。
 5. **还有一个任务未提及、但开服即联网的行为：** `vexbot.access.PlayerBlocklist` 在 `onServerStarted` 立即 GET `https://mods.icondice.org/vexbot-extensions/vexbot-blocked.json`，之后每 36,000 tick（约 30 分钟）刷新，并写缓存 `config/vexbot-blocked.json`。**未找到关闭它的配置键或系统属性。**
@@ -114,13 +114,13 @@ Get-FileHash -Algorithm SHA512 $out   # 4e3c947a...dab9   == API
 
 - `fabric.mod.json` 的 `MIT` 与 Modrinth 的 `LicenseRef-All-Rights-Reserved` **直接矛盾**。
 - Modrinth 是分发与授权信息的权威登记处；项目同时标记 `monetized`、无 `source_url`、无许可正文，这三项都与「MIT 开源」不相容。jar 内也没有任何 MIT 正文可以佐证。
-- 因此唯一稳妥的判定是：**该制品没有可验证的 MIT 授权，默认按 All-Rights-Reserved 对待**。
+- 静态制品本身仍缺少完整 MIT 文本，正式发布前需要把作者澄清或许可文件作为可追溯证据归档。
 - 对 Strata 的直接后果：
-  - **不得**把 VexBot 的 class 反编译后复制、改写、内联进 Strata 源码；
-  - **不得**把 jar 作为 Strata 的编译期依赖或再分发；
-  - 可以做的：安装成独立模组做黑盒基准/对照实验，观察行为并写「行为规格」（不复制实现）；
-  - 若确需代码级复用，必须先取得作者（Vortexal2 / Gooob21 / Epic_ATK）书面授权，并在 `docs/` 留证。
-- 记忆库里的既往结论（「闭源 ARR、无 1.21.1 构建」）与本次证据一致；本次只补充了「jar 内单字符串 MIT、无许可正文」这一冲突细节。
+  - 可以按用户提供的作者澄清，以 MIT 方式复用选定的算法，并在 Strata 中保留作者与 MIT 声明；
+  - VexBot 原 jar 不作为 Strata 的编译期依赖，也不直接随 Strata 再分发；
+  - 仍应优先形成行为规格和窄接口移植，避免把巨型状态机整体内联进核心；
+  - 如果后续作者澄清与公开声明发生冲突，暂停发布打包并重新核对许可证据。
+- 记忆库里的既往结论（「闭源 ARR、无 1.21.1 构建」）与公开证据一致；本次同时记录用户提供的作者 MIT 澄清和 jar 内单字符串 MIT，两者仍需在发布前归档为正式证据。
 
 **附带发现（安全，不是许可）：** `vexbot.stats.Stats` 的常量池里硬编码了一个 Supabase 的 `anon` 角色 JWT（`role: anon`，`iss: supabase`，`exp: 2040000000`），作为 `apikey` / `Authorization: Bearer` 头发送。这是客户端公开密钥，不是服务端密钥；但说明遥测端点可被任何拿到 jar 的人直接调用。本文不复述完整 token。
 
@@ -535,6 +535,6 @@ Copy-Item $jar '<server>\mods\vexbot-3.2.5+mc1.21.11.jar'
 - 未做动态抓包，因此遥测「不含玩家名/IP」只能按作者声明记录，未经运行验证。
 - 未修改 `C:\Users\buckx\Desktop\Strata` 下除 `.artifacts\vexbot\` 与本文档以外的任何文件。
 
-### 10.4 给后续决策的一句话
+### 10.4 项目决策
 
-VexBot 可以作为 Strata 阶段 1 的**独立黑盒基准**（固定版本、校验哈希、关遥测、禁用扩展、记录默认出站），但**不能作为 MIT 代码来源**；任何「移植战斗算法」的计划都应改为「写行为规格 + 自研实现」，并在文档里保留本节的许可证据。
+VexBot 已固定版本并完成哈希校验，遥测与扩展保持关闭。根据用户提供的作者澄清，Strata 按 MIT 规划选定战斗算法的复用，保留作者与许可证声明。Modrinth ARR 元数据、jar 内缺少许可证正文和作者澄清之间的差异仍需在正式发布前归档。VexBot 原 jar 继续只作为同服基准与行为对照，不作为 Strata 的编译期依赖或再分发内容。

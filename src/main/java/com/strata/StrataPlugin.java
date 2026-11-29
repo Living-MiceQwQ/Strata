@@ -9,6 +9,8 @@ import com.strata.probe.DigProbeTask;
 import com.strata.probe.DigProbeTaskRecord;
 import com.strata.probe.ProbeTask;
 import com.strata.probe.ProbeTaskRecord;
+import com.strata.probe.UseProbeTask;
+import com.strata.probe.UseProbeTaskRecord;
 
 /**
  * The single registration block Strata puts through the Numen public gate.
@@ -17,11 +19,10 @@ import com.strata.probe.ProbeTaskRecord;
  * plugin off or the scripts reload, so this method must be safe to run again. The gate
  * is opened from the mod initializer, which Numen API tolerates at any time.
  *
- * <p>Phase 1 registers only what the compatibility skeleton needs: one custom task
- * runner, one Lua API group, the companion events Strata will grow into, and one
- * operator command. No reflexes yet — those come with the tactical backend, and they
- * register outside the gate ({@code BrainChains}), which locks the plugin to
- * {@code NEEDS_RESTART}.
+ * <p>The public plugin gate owns task runners, events, Lua capabilities and operator
+ * commands. The experimental tactical reflex is registered separately through the
+ * public {@code BrainChains} seam during mod initialization, because Numen builds one
+ * chain instance per body after initialization.
  */
 final class StrataPlugin {
 
@@ -35,6 +36,7 @@ final class StrataPlugin {
         // per-tick executor.
         numen.taskRunner(ProbeTaskRecord.class, ProbeTask::new);
         numen.taskRunner(DigProbeTaskRecord.class, DigProbeTask::new);
+        numen.taskRunner(UseProbeTaskRecord.class, UseProbeTask::new);
 
         // Observation surface. These are read-only notifications fired on the server
         // main thread; handlers must not advance tasks or block.

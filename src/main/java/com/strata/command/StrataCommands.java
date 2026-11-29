@@ -4,13 +4,13 @@ import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.task.TaskRecord;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.strata.StrataMod;
-import com.strata.body.BodyAction;
 import com.strata.body.BodyFacts;
 import com.strata.body.BodyPort;
 import com.strata.body.BodyPorts;
 import com.strata.body.NumenBodies;
 import com.strata.probe.DigProbeTaskRecord;
 import com.strata.probe.ProbeTaskRecord;
+import com.strata.probe.UseProbeTaskRecord;
 import com.strata.task.StrataTasks;
 
 import net.minecraft.commands.CommandSourceStack;
@@ -115,11 +115,11 @@ public final class StrataCommands {
             source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
             return 0;
         }
-        BodyPort port = BodyPorts.of(found.get());
-        BodyAction action = port.use();
-        BodyFacts facts = port.facts();
-        String line = "[strata] use " + action.status() + " (" + action.detail() + ") usingItem=" + facts.usingItem();
-        StrataMod.LOG.info(line);
+        NumenPlayer body = found.get();
+        long deadline = body.level().getGameTime() + UseProbeTaskRecord.DEADLINE_TICKS;
+        StrataTasks.dispatch(body, new UseProbeTaskRecord(deadline));
+        String line = "[strata] use task dispatched to " + body.getName().getString();
+        StrataMod.LOG.info("{} uuid={}", line, body.getUUID());
         source.sendSuccess(() -> Component.literal(line), false);
         return 1;
     }

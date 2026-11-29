@@ -7,6 +7,7 @@ import com.dwinovo.numen.api.sdk.Fn;
 import com.dwinovo.numen.api.sdk.Job;
 import com.dwinovo.numen.api.sdk.ServerCall;
 import com.strata.probe.ProbeTaskRecord;
+import com.strata.task.StrataTasks;
 
 import net.minecraft.core.BlockPos;
 
@@ -31,6 +32,10 @@ public final class StrataProbeApi {
         int distance = Math.max(1, Math.min(8, args.distance()));
         BlockPos target = her.blockPosition().offset(distance, 0, 0);
         long deadline = her.level().getGameTime() + ProbeTaskRecord.DEADLINE_TICKS;
-        return Job.of(new ProbeTaskRecord(ProbeTaskRecord.TOOL_NAME, deadline, target));
+        ProbeTaskRecord record = new ProbeTaskRecord(ProbeTaskRecord.TOOL_NAME, deadline, target);
+        // Job dispatch happens after this method returns. Track it now so the operator stop
+        // command and lifecycle cleanup see Lua-created work as well as command-created work.
+        StrataTasks.track(her, record);
+        return Job.of(record);
     }
 }

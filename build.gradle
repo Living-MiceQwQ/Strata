@@ -17,7 +17,7 @@ repositories {
     // See docs/progress/phase-1.md for the exact build/publish command.
     maven {
         name = 'localNumen'
-        url = uri("${rootDir}/.numen-maven")
+        url = uri("${rootDir}/${project.numen_maven_dir}")
     }
     mavenCentral()
     // Loom registers Mojang's library repository first, and that host is unreachable
@@ -89,6 +89,9 @@ loom {
 
 processResources {
     inputs.property 'version', project.version
+    inputs.property 'minecraft_version', project.minecraft_version
+    inputs.property 'loader_version', project.loader_version
+    inputs.property 'java_version', project.java_version
 
     filesMatching('fabric.mod.json') {
         expand version: project.version,
