@@ -7,8 +7,9 @@
 ## 当前进度
 
 - 阶段0（研究与决策冻结）：已完成——调研、术语表、4 份 ADR、版本锁定、能力矩阵、许可记录。
-- 阶段1（兼容性骨架）：**已完成**——Strata 工程、固定提交的 Numen 制品、自定义任务/事件/API 组、服务端验证（身体生成、任务执行、MCP 接管与交还后内脑恢复）。证据：[docs/progress/phase-1.md](docs/progress/phase-1.md)。
-- 阶段2（Numen 身体端口）：下一阶段。
+- 阶段1（兼容性骨架）：已完成——Strata 工程、固定提交的 Numen 制品、自定义任务/事件/API 组、服务端验证（身体生成、任务执行、MCP 接管与交还后内脑恢复）。证据：[docs/progress/phase-1.md](docs/progress/phase-1.md)。
+- 阶段2（Numen 身体端口）：**已完成**——统一端口、停止语义、11 项单测、真实服务器验收 12/12（`tools/verify_phase2.py`）。GameTest 因 1.21.11 工具链不可用，经用户确认以真实验收替代。证据：[docs/progress/phase-2.md](docs/progress/phase-2.md)。
+- 下一阶段：阶段3（战术后端与能力归属，需先解决 VexBot 许可与 loader 前置）。
 
 ## 文档
 
@@ -18,6 +19,7 @@
 | [docs/roadmap.md](docs/roadmap.md) | 路线概览 |
 | [docs/build-lock.md](docs/build-lock.md) | 构建锁定：版本、坐标、SHA-256、网络绕行 |
 | [docs/progress/phase-1.md](docs/progress/phase-1.md) | 阶段1 完成记录与验证证据 |
+| [docs/progress/phase-2.md](docs/progress/phase-2.md) | 阶段2 完成记录与真实验收证据 |
 | [docs/capability-ownership.md](docs/capability-ownership.md) | 能力归属矩阵 |
 | [docs/research/](docs/research/) | 生态调研、Numen 插件/身体端口契约、VexBot 版本审计 |
 | [GLOSSARY.md](GLOSSARY.md) | 术语表 |
@@ -44,10 +46,10 @@ cd ../Strata
 
 ## 验证
 
-阶段1 的服务端验证脚本在 `tools/`：
-
-- `python tools/verify_phase1.py`：自起专用服务器 + 无头主人客户端 + 探针任务（需要 `.server/` 与其中的 mineflayer 依赖）。
-- `python tools/attach_and_probe.py <server-log>`：对已运行的服务端做同样的探针。
+- `./gradlew test`：11 项纯 JVM 单测（端口停止顺序、幂等、线程断言、任务停止释放、结果非空）。
+- `python tools/verify_phase2.py --log <server-log>`：对运行中的服务器做阶段2 端到端验收（移动停止、挖掘停止、权限 deny/ask、库存不变），需服务器 RCON 25591。
+- `python tools/verify_phase1.py`：自起专用服务器 + 无头主人客户端 + 探针任务。
+- `python tools/attach_and_probe.py <server-log>`：对已运行服务端做探针。
 - `python tools/mcp_probe.py --token <token> --companion <name>`：MCP 接管/交还。
 - `python tools/mock_llm.py 8899`：无真实 key 时验证内脑的确定性桩模型。
 
