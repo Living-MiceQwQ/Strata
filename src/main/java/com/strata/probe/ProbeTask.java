@@ -1,28 +1,27 @@
 package com.strata.probe;
 
-import com.dwinovo.numen.api.entity.Controls;
 import com.dwinovo.numen.api.entity.NumenPlayer;
-import com.dwinovo.numen.api.task.Task;
 import com.dwinovo.numen.api.task.TaskResult;
 import com.dwinovo.numen.api.task.TaskState;
 import com.dwinovo.numen.script.ErrorKind;
+import com.strata.body.BodyPort;
+import com.strata.body.BodyPorts;
+import com.strata.body.MoveIntent;
+import com.strata.task.StrataTask;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The Phase 1 executor: walk in a straight line to the target cell.
+ * The Phase 1 executor, now fed through the Phase 2 body port: walk in a straight line to
+ * the target cell.
  *
- * <p>Every turn it reads the body, writes only the keyboard and the look direction
- * through the Numen body port, and returns {@link TaskState#RUNNING} until it arrives
- * or stops making progress. It never sleeps, blocks or touches the world directly.
- *
- * <p>{@link com.dwinovo.numen.api.task.TaskFactory.Runner} builds one of these per
- * dispatched record, so mutable progress lives here and not in the record: a preempted
- * task keeps its progress and resumes ticking after the reflex that took the body
- * releases it (Numen does not call {@link #start} again).
+ * <p>Every turn it reads the body, asks the port for one movement intent and one look
+ * direction, and returns {@link TaskState#RUNNING} until it arrives or stops making
+ * progress. It never touches Numen's body classes directly; stopping it releases the port
+ * through {@link StrataTask#stop}.
  */
-public final class ProbeTask implements Task {
+public final class ProbeTask extends StrataTask {
 
     /** Horizontally this close to the target centre counts as arrived. */
     private static final double ARRIVED = 0.7;
@@ -39,6 +38,11 @@ public final class ProbeTask implements Task {
     private String outcome = "";
 
     public ProbeTask(NumenPlayer her, ProbeTaskRecord record) {
+        this(BodyPorts.of(her), record);
+    }
+
+    public ProbeTask(BodyPort port, ProbeTaskRecord record) {
+        super(port);
         this.record = record;
     }
 
@@ -62,6 +66,7 @@ public final class ProbeTask implements Task {
         double away = Math.sqrt(dx * dx + dz * dz);
 
         if (away < ARRIVED) {
+            port.stopAll();
             outcome = "walked from " + describe(start) + " to " + describe(her.blockPosition())
                     + " in " + ticks + " ticks";
             return TaskState.SUCCESS;
@@ -70,27 +75,16 @@ public final class ProbeTask implements Task {
             best = away;
             sinceBetter = 0;
         } else if (++sinceBetter > PATIENCE) {
+            port.stopAll();
             outcome = "stopped getting closer to " + record.target().toShortString() + ", "
                     + String.format("%.1f", away) + " blocks short, standing at "
                     + her.blockPosition().toShortString();
             return TaskState.FAILED;
         }
 
-        her.look().at(new Vec3(goal.x, her.getEyeY(), goal.z));
-        Controls keys = her.controls();
-        keys.press(Controls.Key.FORWARD);
-        keys.set(Controls.Key.JUMP, her.horizontalCollision);
+        port.lookAt(new Vec3(goal.x, her.getEyeY(), goal.z));
+        port.move(new MoveIntent(true, false, false, false, her.horizontalCollision, false, false));
         return TaskState.RUNNING;
-    }
-
-    /**
-     * Called when a reflex or another task takes the body ({@code PREEMPTED}) and when the
-     * body is gone. The keys are released by the brain on every hand-over, so stopping
-     * here is only about not leaving state behind if this task is stopped for good.
-     */
-    @Override
-    public void stop(NumenPlayer her, StopReason why) {
-        her.controls().stop();
     }
 
     /**

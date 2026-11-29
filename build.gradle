@@ -20,6 +20,24 @@ repositories {
         url = uri("${rootDir}/.numen-maven")
     }
     mavenCentral()
+    // Loom registers Mojang's library repository first, and that host is unreachable
+    // from this machine. Keep the test-only groups off it so a JUnit lookup never hits a
+    // connection timeout before reaching Maven Central.
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'MavenCentralTest'
+                url = 'https://repo1.maven.org/maven2'
+            }
+        }
+        filter {
+            includeGroup 'org.junit'
+            includeGroup 'org.junit.jupiter'
+            includeGroup 'org.junit.platform'
+            includeGroup 'org.opentest4j'
+            includeGroup 'org.apiguardian'
+        }
+    }
     maven {
         name = 'Fabric'
         url = 'https://maven.fabricmc.net/'
@@ -38,6 +56,18 @@ dependencies {
     // carries the pure-JVM Numen modules (ai, script, agent, permission, ui, lua, mcp).
     // Strata never compiles against Numen internals.
     compileOnly "com.dwinovo.numen:numen-api-common-${project.minecraft_version}:${project.numen_version}:api"
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // compileOnly is not inherited by the test source set; tests exercise the port and
+    // task base classes, which reference Numen's Task/TaskState types.
+    testCompileOnly "com.dwinovo.numen:numen-api-common-${project.minecraft_version}:${project.numen_version}:api"
+    testRuntimeOnly "com.dwinovo.numen:numen-api-common-${project.minecraft_version}:${project.numen_version}:api"
+}
+
+test {
+    useJUnitPlatform()
 }
 
 loom {

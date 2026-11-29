@@ -5,6 +5,8 @@ import com.dwinovo.numen.api.NumenApi;
 import com.strata.api.StrataProbeApi;
 import com.strata.command.StrataCommands;
 import com.strata.event.StrataEvents;
+import com.strata.probe.DigProbeTask;
+import com.strata.probe.DigProbeTaskRecord;
 import com.strata.probe.ProbeTask;
 import com.strata.probe.ProbeTaskRecord;
 
@@ -32,6 +34,7 @@ final class StrataPlugin {
         // the Numen body. The record is the task's identity; the runner builds its
         // per-tick executor.
         numen.taskRunner(ProbeTaskRecord.class, ProbeTask::new);
+        numen.taskRunner(DigProbeTaskRecord.class, DigProbeTask::new);
 
         // Observation surface. These are read-only notifications fired on the server
         // main thread; handlers must not advance tasks or block.

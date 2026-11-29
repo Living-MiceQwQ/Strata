@@ -2,10 +2,10 @@ package com.strata.event;
 
 import com.dwinovo.numen.api.CompanionEvent;
 import com.dwinovo.numen.api.entity.NumenPlayer;
-import com.dwinovo.numen.api.task.TaskDispatch;
 import com.strata.StrataMod;
 import com.strata.body.NumenBodies;
 import com.strata.probe.ProbeTaskRecord;
+import com.strata.task.StrataTasks;
 
 import net.minecraft.core.BlockPos;
 
@@ -31,12 +31,13 @@ public final class StrataEvents {
         // rather than from a stored one.
         BlockPos target = body.blockPosition().offset(3, 0, 0);
         long deadline = body.level().getGameTime() + ProbeTaskRecord.DEADLINE_TICKS;
-        TaskDispatch.setTask(body, new ProbeTaskRecord(ProbeTaskRecord.TOOL_NAME, deadline, target));
+        StrataTasks.dispatch(body, new ProbeTaskRecord(ProbeTaskRecord.TOOL_NAME, deadline, target));
         StrataMod.LOG.info("[strata] probe task dispatched target={}", target.toShortString());
     }
 
     public static void onRemove(NumenPlayer body) {
         NumenBodies.forget(body);
+        StrataTasks.clear(body.getUUID());
         StrataMod.LOG.info("[strata] companion_remove name={} uuid={}", body.getName().getString(), body.getUUID());
     }
 
@@ -45,6 +46,7 @@ public final class StrataEvents {
     }
 
     public static void onTaskFinished(CompanionEvent.TaskFinished finished) {
+        StrataTasks.finished(finished.companion().getUUID(), finished.taskId());
         StrataMod.LOG.info("[strata] task_finished id={} task={} status={} result={}",
                 finished.taskId(), finished.task(), finished.status(), finished.result());
     }
