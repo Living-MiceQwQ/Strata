@@ -42,7 +42,7 @@ Strata 发行制品：
 
 | 制品 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `strata-0.1.0.jar`（生产 remap，intermediary） | 50,849 B | `6BC5D6DCC60AD47DEF05F6064D6EF73315B997120A88FDFFE02915CEC303641C` |
+| `strata-0.1.0.jar`（生产 remap，intermediary） | 51,395 B | `F35C4616D2146BC1D4F108CFE68CEBE6A89E8B2C3FCCB736A33A3017531F337B` |
 
 发布命令：
 
@@ -81,9 +81,9 @@ cd C:\Users\buckx\Desktop\minecraft-numen-audit
 
 **许可决策**：Modrinth 元数据仍是 `LicenseRef-All-Rights-Reserved`（monetized、无源码仓库），jar 内也没有许可正文，但用户已提供作者澄清，项目按 MIT 作为 VexBot 的正确许可推进。公开元数据差异仍需在正式发布前归档作者澄清或许可文件。实现阶段可以按 MIT 复用选定算法并保留作者与许可声明，不能把 VexBot 原 jar 直接重新分发为 Strata 的组成部分。详见 `docs/research/2026-11-29-vexbot-pin-audit.md`。
 
-**Loader 兼容性回归**：VexBot 的 `fabric.mod.json` 声明 `fabricloader >= 0.19.3`。Numen 源码的默认属性仍是 `0.18.1`，本项目已用 `--project-prop fabric_loader_version=0.19.3` 重新构建 Numen，并把 Strata 基线锁定到 0.19.3。下一项验收是在同一服务端实际装入 VexBot，确认 mixin、假玩家和 Numen 身体同时启动。
+**Loader 兼容性回归**：VexBot 的 `fabric.mod.json` 声明 `fabricloader >= 0.19.3`。Numen 源码的默认属性仍是 `0.18.1`，本项目已用 `--project-prop fabric_loader_version=0.19.3` 重新构建 Numen，并把 Strata 基线锁定到 0.19.3。同一服务端已经实际装入 VexBot，确认了 mixin、假玩家和 Numen 身体同时启动。
 
-**阶段1 处置**：遥测/扩展全程未启用——`vexbot_settings.json` 写 `{"global":{"statsOn":false},"teams":{}}`，JVM 加 `-Dvexbot.stats.url=`，不执行任何 `/vexbot extensions` 子命令。Loader 已完成重建，VexBot 同服启动仍是阶段3 前的下一项实测。
+**阶段1 处置**：遥测/扩展全程未启用——`vexbot_settings.json` 写 `{"global":{"statsOn":false},"teams":{}}`，JVM 加 `-Dvexbot.stats.url=`，不执行任何 `/vexbot extensions` 子命令。Loader 重建和 VexBot 同服启动已经完成，后续战斗证据见阶段3实服验收记录。
 
 ## 4. Strata 自身
 

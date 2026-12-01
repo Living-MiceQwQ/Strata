@@ -1,7 +1,7 @@
 # 阶段3进度：同体战术后端
 
-日期：2026-11-29（Asia/Shanghai）  
-状态：**P3.0 完成，P3.1 已实现但未完成战斗验收**
+日期：2026-12-02（Asia/Shanghai）
+状态：**P3.0 完成，P3.1 核心切片通过，阶段3尚未退出**
 
 ## 已完成
 
@@ -10,13 +10,16 @@
 - 增加实验开关 `-Dstrata.vex.tactics.enabled=true`。默认关闭，关闭时由 Numen 原生反射保持现有行为。
 - 近战最小切片已实现：有界敌对生物筛选、同体接近、视角、冷却窗口攻击、目标消失收场、权限或动作失败熔断。
 - 所有动作走 `BodyPort`。战术代码不保存 `NumenPlayer` 或 VexBot `BotPlayer` 作为跨身体引用。
+- 真实服务器已验证同一具 Numen 身体完成近战接管、目标击杀和成功交还。
+- 真实服务器已验证 `deny attack(hostile)` 返回结构化 `DENIED` 并触发 40 tick 熔断。
+- 目标筛选增加中心距离边界，避免包围盒膨胀把超过 12 格的实体纳入候选。日志验收脚本见 [阶段3实服验收记录](./phase-3-acceptance.md)。
 - `./gradlew.bat test` 和 `./gradlew.bat clean build` 通过，生产 remap jar 的 Loader 依赖已展开为 `>=0.19.3`。
 
 ## 真实服务器冒烟
 
 使用 Numen 开发服务器、VexBot 同服、`JAVA_TOOL_OPTIONS=-Dstrata.vex.tactics.enabled=true` 启动。服务器同时加载 Fabric Loader 0.19.3、Numen、Strata、VexBot，主人生成 `StrataProbe` 身体没有再出现 API 链接错误，服务端可正常关停。
 
-本次冒烟没有作为战斗通过证据。世界最初处于和平难度，切换到普通难度后生成僵尸，Numen 原生 `FleeChain` 因身体血量和威胁判据先接管，实验链的攻击、熔断和交还还需要隔离场景验证。当前只能确认注册、开关、同服加载和身体生命周期没有破坏。
+本轮使用独立的 `strata-phase3` 外部测试世界，在普通难度和已装备铁剑的身体上完成战斗场景。Vex 链先记录候选和接管，再记录 `SUCCESS` 交还。权限拒绝场景记录 `DENIED` 与 40 tick 熔断。目标半径修正后的所有接管距离不超过 12 格。详细时间戳和命令见 [阶段3实服验收记录](./phase-3-acceptance.md)。
 
 ## 本轮修正的构建问题
 
@@ -24,7 +27,8 @@
 
 ## 未完成
 
-- P3.1 的攻击、停止、抢占、权限拒绝和原任务恢复场景。
+- P3.1 的原任务恢复自动断言、停止与连续抢占场景。
+- `ask attack(hostile)` 的 `NEEDS_CONSENT` 实服场景。
 - 装备评分、盾牌、治疗、战斗退避和 Vex 行为规格对照。
 - 20 个 Agent 的 MSPT 压力测量。
 

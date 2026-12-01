@@ -7,6 +7,8 @@ import com.dwinovo.numen.api.task.reflex.Reflex;
 import com.strata.StrataMod;
 import com.strata.body.BodyPorts;
 
+import java.util.UUID;
+
 /**
  * Same-body tactical reflex. Registered between Numen's flee and native mob-defense
  * chains, so the native chain remains the fallback when this backend is disabled or
@@ -20,6 +22,11 @@ public final class VexCombatChain implements Task, Reflex {
 
     private VexCombatTask fight;
     private long blockedUntil = Long.MIN_VALUE;
+    private UUID announcedCandidate;
+
+    public VexCombatChain() {
+        StrataMod.LOG.info("[strata-vex] chain instance created enabled={}", TacticalSettings.enabled());
+    }
 
     @Override
     public boolean canRun(NumenPlayer body) {
@@ -30,7 +37,16 @@ public final class VexCombatChain implements Task, Reflex {
         if (now < blockedUntil) {
             return false;
         }
-        return fight != null || VexTargeting.nearestThreat(body).isPresent();
+        if (fight != null) {
+            return true;
+        }
+        var candidate = VexTargeting.nearestThreat(body);
+        if (candidate.isPresent() && !candidate.get().getUUID().equals(announcedCandidate)) {
+            announcedCandidate = candidate.get().getUUID();
+            StrataMod.LOG.info("[strata-vex] threat candidate={} distance={}",
+                    candidate.get().getName().getString(), body.distanceTo(candidate.get()));
+        }
+        return candidate.isPresent();
     }
 
     @Override
@@ -40,6 +56,8 @@ public final class VexCombatChain implements Task, Reflex {
             if (target.isEmpty()) {
                 return TaskState.RUNNING;
             }
+            StrataMod.LOG.info("[strata-vex] engaging target={} distance={}",
+                    target.get().getName().getString(), body.distanceTo(target.get()));
             fight = new VexCombatTask(BodyPorts.of(body), target.get().getUUID());
         }
 
@@ -49,6 +67,8 @@ public final class VexCombatChain implements Task, Reflex {
                 blockedUntil = body.level().getGameTime() + CIRCUIT_BREAK_TICKS;
                 StrataMod.LOG.info("[strata-vex] backend failed for {} ticks: {}",
                         CIRCUIT_BREAK_TICKS, fight.failure());
+            } else {
+                StrataMod.LOG.info("[strata-vex] combat released body state={}", state);
             }
             fight = null;
         }

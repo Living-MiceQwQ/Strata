@@ -68,7 +68,11 @@ final class VexCombatTask implements Task {
         BodyAction action = port.attack(target);
         if (action.status() == BodyAction.Status.DONE) {
             missedSwings = 0;
-            return target.isAlive() ? TaskState.RUNNING : TaskState.SUCCESS;
+            if (!target.isAlive()) {
+                port.stopAll();
+                return TaskState.SUCCESS;
+            }
+            return TaskState.RUNNING;
         }
         if (action.refused()) {
             return fail(action.status() + ": " + action.detail());

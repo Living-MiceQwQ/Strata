@@ -19,7 +19,9 @@ final class VexTargeting {
         LivingEntity lastAttacker = body.getLastHurtByMob();
         return body.level().getEntitiesOfClass(Monster.class,
                         body.getBoundingBox().inflate(SCAN_RADIUS),
-                        mob -> mob.isAlive() && (mob == lastAttacker || mob.getTarget() == body))
+                        mob -> mob.isAlive()
+                                && body.distanceTo(mob) <= SCAN_RADIUS
+                                && (mob == lastAttacker || mob.getTarget() == body))
                 .stream()
                 .min(Comparator.comparingDouble(body::distanceToSqr))
                 .map(monster -> (LivingEntity) monster);

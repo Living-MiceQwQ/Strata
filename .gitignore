@@ -11,4 +11,5 @@ runs/
 node_modules/
 .build/
 tools/.proxy-cache/
+tools/__pycache__/
 libs/*.jar
