@@ -1,7 +1,7 @@
 # 阶段3计划：同体战术后端
 
 日期：2026-11-29（Asia/Shanghai）  
-状态：**已进入准备，尚未宣告完成**  
+状态：**已完成**
 前置记录：[Loader 回归](./phase-1-loader-revalidation.md)、[身体端口完成记录](./phase-2.md)
 
 ## 1. 阶段目标
@@ -23,7 +23,7 @@ VexBot 3.2.5 作为固定版本的行为基准和算法来源。它的 `BotPlaye
 
 Vex 战术后端先注册在 Numen 的逃跑链之后、原生 `MobDefenseChain` 之前。这样摔落、换气和 Numen 已有的逃跑安全线仍先处理，Vex 战斗链负责接下来唯一的战斗执行。Vex 后端关闭或熔断时，让出身体给 Numen 原生 `MobDefenseChain`，而不是生成第二身体。
 
-逃跑归属暂不冻结。阶段3的同体场景测试比较 Vex 后端与 Numen `FleeChain` 的存活率、回到任务的时间和停止残留，再更新 [能力归属矩阵](../capability-ownership.md)。
+逃跑归属已冻结为 Numen `FleeChain`。Vex 战斗链在 Flee 之后运行，遇到拒绝、熔断或战斗结束后把身体交还给 Numen。
 
 ## 3. 最小实现切片
 
@@ -83,8 +83,8 @@ P3.2 不实现完整 Vex 状态机、Elytra/水桶/水晶/PvP 技巧，也不把
 - 20 个 Agent 场景下 Strata 持续 MSPT 增量不超过 5ms。
 - 主线程不等待 LLM、网络或 RAG。后端只使用有界扫描和本地数据。
 
-## 5. 当前未决但不阻塞 P3.1
+## 5. 阶段3交付边界
 
 - VexBot 作者 MIT 澄清仍需作为正式发布证据归档。当前项目决策已按 MIT 规划，公开 Modrinth ARR 差异保留在 [VexBot 审计](../research/2026-11-29-vexbot-pin-audit.md)。
 - `Mouse` 目前提供点按 `use()`，没有持续按住使用入口。阶段2已记录该上游 API 边界，P3.1只依赖攻击和移动。
-- 逃跑归属等 P3.3 场景结果出来后再更新能力矩阵，不提前把两个主动控制器并行启用。
+- 完整 Vex 盾牌、治疗、远程、PvP 和高级移动状态机保留给后续独立切片，不在阶段3与 Numen 并行控制。

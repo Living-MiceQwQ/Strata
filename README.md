@@ -9,7 +9,7 @@
 - 阶段0（研究与决策冻结）：已完成——调研、术语表、4 份 ADR、版本锁定、能力矩阵、许可记录。
 - 阶段1（兼容性骨架）：已完成——Strata 工程、固定提交的 Numen 制品、自定义任务/事件/API 组、服务端验证（身体生成、任务执行、MCP 接管与交还后内脑恢复）。证据：[docs/progress/phase-1.md](docs/progress/phase-1.md)。
 - 阶段2（Numen 身体端口）：**已完成**——统一端口、停止语义、11 项单测、真实服务器验收 12/12（`tools/verify_phase2.py`）。GameTest 因 1.21.11 工具链不可用，经用户确认以真实验收替代。证据：[docs/progress/phase-2.md](docs/progress/phase-2.md)。
-- 阶段3（同体战术后端）：核心近战切片和权限熔断已通过实服验收，原任务恢复、`NEEDS_CONSENT` 和 20 Agent 压测仍待完成。证据：[docs/progress/phase-3-acceptance.md](docs/progress/phase-3-acceptance.md)。
+- 阶段3（同体战术后端与能力归属）：**已完成**——同体近战、`DENIED`、`NEEDS_CONSENT`、任务恢复、20 Agent tick 采样和唯一控制器矩阵均已验证。证据：[docs/progress/phase-3-capability-ownership.md](docs/progress/phase-3-capability-ownership.md)。
 
 ## 文档
 
@@ -50,6 +50,8 @@ cd ../Strata
 
 - `./gradlew test`：11 项纯 JVM 单测（端口停止顺序、幂等、线程断言、任务停止释放、结果非空）。
 - `python tools/verify_phase2.py --log <server-log>`：对运行中的服务器做阶段2 端到端验收（移动停止、挖掘停止、权限 deny/ask、库存不变），需服务器 RCON 25591。
+- `python tools/verify_phase3_live.py`：对运行中的 Numen 实服验收战斗抢占、原任务保留和 20 Agent tick 采样。
+- `python tools/verify_phase3.py --log <server-log>`：检查阶段3启动、目标半径、成功交还和权限熔断日志。
 - `python tools/verify_phase1.py`：自起专用服务器 + 无头主人客户端 + 探针任务。
 - `python tools/attach_and_probe.py <server-log>`：对已运行服务端做探针。
 - `python tools/mcp_probe.py --token <token> --companion <name>`：MCP 接管/交还。

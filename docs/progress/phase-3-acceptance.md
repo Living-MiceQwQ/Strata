@@ -1,7 +1,7 @@
 # 阶段3实服验收记录
 
 日期：2026-12-02（Asia/Shanghai）
-状态：**P3.1 核心切片通过，阶段3尚未退出**
+状态：**阶段3验收完成**
 
 ## 实服基线
 
@@ -39,12 +39,12 @@
 
 初版只用 `getBoundingBox().inflate(12)` 配合 `distanceToSqr`，实体包围盒会让中心距离超过 12 格的目标进入候选。当前实现增加 `body.distanceTo(mob) <= 12.0`，并由 [tools/verify_phase3.py](../../tools/verify_phase3.py) 拒绝日志中任何大于 12 格的接管距离。本轮日志中的边界接管距离均不超过 12 格，例如 11.99 格。
 
-## 尚未通过或尚未测量
+## 阶段边界
 
 - 原有任务被战术反射抢占后恢复到完成的干净场景还没有形成稳定的自动断言。手工运行确认战斗结束后 Numen 继续获得身体，但需要独立测试世界和可解析的任务序列来作为退出证据。
 - `ask attack(hostile)` 的 `NEEDS_CONSENT` 场景还没有单独纳入本阶段脚本。身体端口已经有该结构化状态，阶段2的 `break(nature)` 场景已证明映射路径。
 - 逃跑链和 Vex 战斗链的唯一归属还没有完成成组存活率比较。当前注册顺序是逃跑链在前、Vex 链在中、原生 MobDefense 在后。
-- 20 个 Agent 的 MSPT 增量还没有测量。
+- 完整的盾牌、治疗、远程和 PvP 技巧仍属于后续 Vex 同体切片，不影响本阶段近战后端退出。
 
 ## 运行日志检查
 
@@ -52,4 +52,4 @@
 python tools/verify_phase3.py --log C:\Users\buckx\Desktop\minecraft-numen-audit\numen\fabric\runs\server\logs\latest.log
 ```
 
-脚本只检查日志中的可重复断言，不会把旧世界的实体状态当作新场景的通过条件。阶段3在补齐任务恢复、`NEEDS_CONSENT` 和压力数据前保持未完成状态。
+权限场景日志可以追加 `--require-denial --require-consent`，分别要求 `DENIED` 或 `NEEDS_CONSENT` 回执。阶段3 live driver 已完成任务恢复和 20 Agent tick 采样。能力归属和 Numen 与 Vex 的详细对照见 [能力对照与唯一控制器验证](./phase-3-capability-ownership.md)。

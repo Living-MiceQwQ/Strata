@@ -1,7 +1,7 @@
 # 阶段3进度：同体战术后端
 
 日期：2026-12-02（Asia/Shanghai）
-状态：**P3.0 完成，P3.1 核心切片通过，阶段3尚未退出**
+状态：**阶段3完成**
 
 ## 已完成
 
@@ -14,6 +14,7 @@
 - 真实服务器已验证 `deny attack(hostile)` 返回结构化 `DENIED` 并触发 40 tick 熔断。
 - 目标筛选增加中心距离边界，避免包围盒膨胀把超过 12 格的实体纳入候选。日志验收脚本见 [阶段3实服验收记录](./phase-3-acceptance.md)。
 - `./gradlew.bat test` 和 `./gradlew.bat clean build` 通过，生产 remap jar 的 Loader 依赖已展开为 `>=0.19.3`。
+- 阶段3 live driver 已验证战斗抢占、成功交还、原任务保留和 20 Agent tick 采样。能力归属见 [能力对照与唯一控制器验证](./phase-3-capability-ownership.md)。
 
 ## 真实服务器冒烟
 
@@ -25,11 +26,6 @@
 
 第一次用 Numen 开发服务器加载 Strata 的生产 remap jar 时，生成身体触发 `NoSuchMethodError`。原因是开发运行配置需要 Strata 的 dev jar，生产 remap jar 不能直接放进 Numen 的开发 `runServer` mods 目录。改用 `build/devlibs/strata-0.1.0-dev.jar` 后，生成身体和阶段1探针恢复正常。生产发行 jar 仍用于最终服务端，构建资源输入已补上 Loader、Minecraft 和 Java 版本属性，避免清单缓存旧版本。
 
-## 未完成
+## 阶段3边界
 
-- P3.1 的原任务恢复自动断言、停止与连续抢占场景。
-- `ask attack(hostile)` 的 `NEEDS_CONSENT` 实服场景。
-- 装备评分、盾牌、治疗、战斗退避和 Vex 行为规格对照。
-- 20 个 Agent 的 MSPT 压力测量。
-
-下一步先把战斗场景固定为可重复的非和平世界和已装备身体，再验证 Vex 链与 Numen 原生链的唯一控制权。
+VexBot 的完整盾牌、治疗、远程、PvP 和高级移动状态机没有全部移植。它们已经在能力归属矩阵中明确归属于 Numen 原生能力或后续单独的 Vex 同体切片。阶段3交付的是可验证的近战战术后端、失败熔断、任务恢复和唯一控制器边界。

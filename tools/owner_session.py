@@ -28,6 +28,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--seconds", type=float, default=25.0)
     parser.add_argument("--delay", type=float, default=2.0, help="seconds between commands")
+    parser.add_argument("--initial-delay", type=float, default=2.0,
+                        help="seconds to wait after the bot joins before the first command")
     parser.add_argument("commands", nargs="*")
     args = parser.parse_args()
 
@@ -61,7 +63,7 @@ def main() -> int:
         print("[driver] bot did not spawn", flush=True)
         bot.kill()
         return 1
-    time.sleep(2.0)
+    time.sleep(max(0.0, args.initial_delay))
     for command in args.commands:
         print(f"[driver] -> {command}", flush=True)
         assert bot.stdin

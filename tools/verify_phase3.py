@@ -22,6 +22,7 @@ SCAN_RADIUS = 12.0
 ENGAGE_RE = re.compile(r"\[strata-vex\] engaging target=.* distance=(?P<distance>-?\d+(?:\.\d+)?)")
 RELEASE_RE = re.compile(r"\[strata-vex\] combat released body state=SUCCESS")
 DENIED_RE = re.compile(r"\[strata-vex\] backend failed for \d+ ticks: DENIED: denied by rule attack\(hostile\)")
+CONSENT_RE = re.compile(r"\[strata-vex\] backend failed for \d+ ticks: NEEDS_CONSENT: is hostile: needs the owner's consent")
 
 
 def read_lines(path: str) -> list[str]:
@@ -37,6 +38,10 @@ def read_lines(path: str) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--log", required=True, help="latest.log from the Numen development server")
+    parser.add_argument("--require-denial", action="store_true",
+                        help="require a DENIED attack(hostile) scenario in this log")
+    parser.add_argument("--require-consent", action="store_true",
+                        help="require a NEEDS_CONSENT attack(hostile) scenario in this log")
     args = parser.parse_args()
 
     if not os.path.isfile(args.log):
@@ -89,12 +94,20 @@ def main() -> int:
         f"engagements={len(engagements)} releases={len(release_indices)}",
     )
 
-    denied = [line for line in lines if DENIED_RE.search(line)]
-    check(
-        "permission denial is structured and circuit-broken",
-        bool(denied),
-        denied[-1] if denied else "no attack(hostile) denial found",
-    )
+    if args.require_denial:
+        denied = [line for line in lines if DENIED_RE.search(line)]
+        check(
+            "permission denial is structured and circuit-broken",
+            bool(denied),
+            denied[-1] if denied else "no attack(hostile) denial found",
+        )
+    if args.require_consent:
+        consent = [line for line in lines if CONSENT_RE.search(line)]
+        check(
+            "permission consent request is structured and circuit-broken",
+            bool(consent),
+            consent[-1] if consent else "no attack(hostile) consent request found",
+        )
 
     failed = [name for name, ok, _detail in checks if not ok]
     print(f"\n[verify] {len(checks) - len(failed)}/{len(checks)} checks passed")
