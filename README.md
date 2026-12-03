@@ -10,6 +10,7 @@
 - 阶段1（兼容性骨架）：已完成——Strata 工程、固定提交的 Numen 制品、自定义任务/事件/API 组、服务端验证（身体生成、任务执行、MCP 接管与交还后内脑恢复）。证据：[docs/progress/phase-1.md](docs/progress/phase-1.md)。
 - 阶段2（Numen 身体端口）：**已完成**——统一端口、停止语义、11 项单测、真实服务器验收 12/12（`tools/verify_phase2.py`）。GameTest 因 1.21.11 工具链不可用，经用户确认以真实验收替代。证据：[docs/progress/phase-2.md](docs/progress/phase-2.md)。
 - 阶段3（同体战术后端与能力归属）：**已完成**——同体近战、`DENIED`、`NEEDS_CONSENT`、任务恢复、20 Agent tick 采样和唯一控制器矩阵均已验证。证据：[docs/progress/phase-3-capability-ownership.md](docs/progress/phase-3-capability-ownership.md)。
+- 阶段4（能力重叠与调度验证）：**已完成**——战斗、逃跑、导航、采集、生存反射和权限边界已经通过实服与源代码审计。证据：[docs/progress/phase-4-scheduling.md](docs/progress/phase-4-scheduling.md)。
 
 ## 文档
 
@@ -21,6 +22,7 @@
 | [docs/progress/phase-1.md](docs/progress/phase-1.md) | 阶段1 完成记录与验证证据 |
 | [docs/progress/phase-2.md](docs/progress/phase-2.md) | 阶段2 完成记录与真实验收证据 |
 | [docs/progress/phase-3-acceptance.md](docs/progress/phase-3-acceptance.md) | 阶段3同体近战、权限熔断和半径边界实服证据 |
+| [docs/progress/phase-4-scheduling.md](docs/progress/phase-4-scheduling.md) | 阶段4能力重叠、调度互斥和性能验证 |
 | [docs/capability-ownership.md](docs/capability-ownership.md) | 能力归属矩阵 |
 | [docs/research/](docs/research/) | 生态调研、Numen 插件/身体端口契约、VexBot 版本审计 |
 | [GLOSSARY.md](GLOSSARY.md) | 术语表 |
