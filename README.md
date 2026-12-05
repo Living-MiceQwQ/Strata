@@ -32,6 +32,8 @@
 
 ## 构建
 
+双击 [start-strata-test.bat](C:/Users/buckx/Desktop/Strata/start-strata-test.bat) 可以启动当前测试服。脚本会把开发制品复制到相邻的 Numen 1.21.11、Fabric Loader 0.19.3 和 VexBot 测试环境，并在 `127.0.0.1:25590` 监听。
+
 ```powershell
 # 1. 发布固定提交的 Numen 制品到本地 maven（详见 docs/build-lock.md）
 #    本机访问不了 maven.neoforged.net 时，先起本地中继：
