@@ -10,6 +10,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
@@ -106,6 +107,35 @@ final class NumenBodyBackend implements PortBackend {
     }
 
     @Override
+    public BodyAction useItem() {
+        return switch (body.mouse().useItem()) {
+            case Mouse.Use.Pressed pressed -> BodyAction.done(
+                    pressed.opened() ? "opened a menu" : "used held item");
+            case Mouse.Use.Refused refused -> refusal(refused.reason());
+            case Mouse.Use.Waiting waiting -> BodyAction.progress("item use is on cooldown or digging");
+        };
+    }
+
+    @Override
+    public BodyAction holdItem(Item item, boolean offhand) {
+        if (item == null) {
+            return BodyAction.missed("no item");
+        }
+        Hotbar.Grip grip = body.hotbar().grip(item);
+        if (!grip.ready()) {
+            return BodyAction.missed("item is not in the inventory");
+        }
+        if (!offhand || body.getOffhandItem().is(item)) {
+            return BodyAction.done("held " + BuiltInRegistries.ITEM.getKey(item));
+        }
+        java.util.Optional<com.dwinovo.numen.api.entity.BodyAction> swapped = body.hotbar().hold(Hotbar.OFFHAND);
+        if (swapped.isEmpty()) {
+            return BodyAction.done("held " + BuiltInRegistries.ITEM.getKey(item) + " in the offhand");
+        }
+        return BodyAction.done("held " + BuiltInRegistries.ITEM.getKey(item) + " in the offhand");
+    }
+
+    @Override
     public BodyAction selectHotbar(int slot) {
         if (slot < 0 || slot > 8) {
             return BodyAction.denied("hotbar slot " + slot + " is outside 0-8");
@@ -129,6 +159,11 @@ final class NumenBodyBackend implements PortBackend {
     @Override
     public void releaseMouse() {
         body.mouse().releaseAll();
+    }
+
+    @Override
+    public void releaseUse() {
+        body.mouse().stopUse();
     }
 
     @Override

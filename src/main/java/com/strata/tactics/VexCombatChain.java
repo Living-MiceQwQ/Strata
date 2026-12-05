@@ -94,6 +94,6 @@ public final class VexCombatChain implements Task, Reflex {
 
     @Override
     public String describe() {
-        return "同一具身体内的 Vex 近战战术反射，失败时让位给 Numen 原生战斗";
+        return "同一具身体内的 Vex 战术反射，失败时让位给 Numen 原生战斗";
     }
 }

@@ -29,7 +29,7 @@ public final class StrataMod implements ModInitializer {
         // and native mob-defense chains without forking Numen internals.
         BrainChains.register(29, VexCombatChain::new);
         ReflexRegistry.register(new PolicyReflex(VexCombatChain.ID,
-                "同一具身体内的 Vex 近战战术反射"));
+                "同一具身体内的 Vex 战术反射"));
         LOG.info("[strata] initializing; registering the Numen plugin namespace '{}' tacticalChainOrder=29 brainChains={}",
                 MOD_ID, BrainChains.size());
         NumenPlugins.register(MOD_ID, StrataPlugin::setup);

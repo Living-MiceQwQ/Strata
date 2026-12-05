@@ -5,6 +5,7 @@ import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.strata.StrataMod;
 import com.strata.body.NumenBodies;
 import com.strata.probe.ProbeTaskRecord;
+import com.strata.survival.SurvivalPlans;
 import com.strata.task.StrataTasks;
 
 import net.minecraft.core.BlockPos;
@@ -12,10 +13,10 @@ import net.minecraft.core.BlockPos;
 /**
  * Strata's read-only view of the companion lifecycle.
  *
- * <p>Phase 1 uses these callbacks for two things: writing the compatibility evidence
- * into the log, and dispatching one deterministic probe task when a body enters the
- * world. Handlers run on the server main thread inside Numen's event dispatch, so they
- * must be quick and never call into the task slot beyond what Numen allows here.
+ * <p>These callbacks record lifecycle evidence, maintain the survival recovery state and
+ * dispatch one deterministic compatibility probe for an otherwise idle body. Handlers
+ * run on the server main thread inside Numen's event dispatch, so they must be quick and
+ * never call into the task slot beyond what Numen allows here.
  */
 public final class StrataEvents {
 
@@ -23,16 +24,27 @@ public final class StrataEvents {
 
     public static void onSpawn(NumenPlayer body) {
         NumenBodies.remember(body);
+        SurvivalPlans.Snapshot recovery = SurvivalPlans.onSpawn(body);
         StrataMod.LOG.info("[strata] companion_spawn name={} uuid={} owner={} at={}",
                 body.getName().getString(), body.getUUID(), body.ownerName(), body.blockPosition().toShortString());
+        if (recovery.recovering()) {
+            StrataMod.LOG.info("[strata-survival] death recovery resumed uuid={} deaths={} lastDeath={}",
+                    body.getUUID(), recovery.deaths(), recovery.lastDeath());
+        }
 
-        // One small walk per fresh body. The spawn event also fires after a death and
-        // respawn, which is why the target is derived from the body's current position
-        // rather than from a stored one.
-        BlockPos target = body.blockPosition().offset(3, 0, 0);
-        long deadline = body.level().getGameTime() + ProbeTaskRecord.DEADLINE_TICKS;
-        StrataTasks.dispatch(body, new ProbeTaskRecord(ProbeTaskRecord.TOOL_NAME, deadline, target));
-        StrataMod.LOG.info("[strata] probe task dispatched target={}", target.toShortString());
+        boolean probeEnabled = Boolean.parseBoolean(System.getProperty("strata.spawn-probe.enabled", "true"));
+        boolean survivalActive = recovery.stage() != com.strata.survival.SurvivalStage.IDLE
+                && recovery.stage() != com.strata.survival.SurvivalStage.COMPLETE;
+        if (probeEnabled && !survivalActive) {
+            // One small walk per fresh body. A survival plan owns its first task chain,
+            // so the compatibility probe must not move that body behind its back.
+            BlockPos target = body.blockPosition().offset(3, 0, 0);
+            long deadline = body.level().getGameTime() + ProbeTaskRecord.DEADLINE_TICKS;
+            StrataTasks.dispatch(body, new ProbeTaskRecord(ProbeTaskRecord.TOOL_NAME, deadline, target));
+            StrataMod.LOG.info("[strata] probe task dispatched target={}", target.toShortString());
+        } else if (survivalActive) {
+            StrataMod.LOG.info("[strata-survival] spawn probe skipped for active plan stage={}", recovery.stage());
+        }
     }
 
     public static void onRemove(NumenPlayer body) {
@@ -45,7 +57,9 @@ public final class StrataEvents {
         // A death event can arrive before REMOVE. Clear the Strata-side task slot here so
         // an operator cannot later cancel a task whose body has already died.
         StrataTasks.clear(body.getUUID());
-        StrataMod.LOG.info("[strata] companion_death name={} uuid={}", body.getName().getString(), body.getUUID());
+        SurvivalPlans.Snapshot recovery = SurvivalPlans.onDeath(body);
+        StrataMod.LOG.info("[strata] companion_death name={} uuid={} survivalStage={} deaths={} lastDeath={}",
+                body.getName().getString(), body.getUUID(), recovery.stage(), recovery.deaths(), recovery.lastDeath());
     }
 
     public static void onTaskFinished(CompanionEvent.TaskFinished finished) {

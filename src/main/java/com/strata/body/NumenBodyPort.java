@@ -2,6 +2,8 @@ package com.strata.body;
 
 import com.dwinovo.numen.api.entity.NumenPlayer;
 
+import net.minecraft.world.item.Item;
+
 /**
  * A {@link BodyPort} over one Numen companion body.
  *
@@ -43,6 +45,21 @@ public final class NumenBodyPort implements BodyPort {
     @Override
     public BodyAction use() {
         return logic.use();
+    }
+
+    @Override
+    public BodyAction useItem() {
+        return logic.useItem();
+    }
+
+    @Override
+    public BodyAction holdItem(Item item, boolean offhand) {
+        return logic.holdItem(item, offhand);
+    }
+
+    @Override
+    public void releaseUse() {
+        logic.releaseUse();
     }
 
     @Override

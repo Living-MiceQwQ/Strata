@@ -2,6 +2,7 @@ package com.strata.body;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -46,6 +47,24 @@ public final class PortLogic implements BodyPort {
     public BodyAction use() {
         backend.assertOnServerThread();
         return backend.use();
+    }
+
+    @Override
+    public BodyAction useItem() {
+        backend.assertOnServerThread();
+        return backend.useItem();
+    }
+
+    @Override
+    public BodyAction holdItem(Item item, boolean offhand) {
+        backend.assertOnServerThread();
+        return backend.holdItem(item, offhand);
+    }
+
+    @Override
+    public void releaseUse() {
+        backend.assertOnServerThread();
+        backend.releaseUse();
     }
 
     @Override

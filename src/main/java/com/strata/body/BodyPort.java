@@ -2,6 +2,7 @@ package com.strata.body;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -32,6 +33,21 @@ public interface BodyPort {
 
     /** Right-click with whatever is under the crosshair (falling through to held item). */
     BodyAction use();
+
+    /** Right-click in air with the held item. This is the input used for food, bows and shields. */
+    default BodyAction useItem() {
+        return use();
+    }
+
+    /** Put an item in the main hand or offhand without using it. */
+    default BodyAction holdItem(Item item, boolean offhand) {
+        return BodyAction.serverRefused("item holding is not supported by this body backend");
+    }
+
+    /** Release only the ongoing item use while keeping movement intent intact. */
+    default void releaseUse() {
+        stopAll();
+    }
 
     /** Select a hotbar slot (0-8). */
     BodyAction selectHotbar(int slot);

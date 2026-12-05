@@ -3,6 +3,7 @@ package com.strata;
 import com.dwinovo.numen.api.CompanionEvent;
 import com.dwinovo.numen.api.NumenApi;
 import com.strata.api.StrataProbeApi;
+import com.strata.api.StrataSurvivalApi;
 import com.strata.command.StrataCommands;
 import com.strata.event.StrataEvents;
 import com.strata.probe.DigProbeTask;
@@ -11,6 +12,11 @@ import com.strata.probe.ProbeTask;
 import com.strata.probe.ProbeTaskRecord;
 import com.strata.probe.UseProbeTask;
 import com.strata.probe.UseProbeTaskRecord;
+import com.strata.survival.SurvivalPlans;
+
+import net.fabricmc.loader.api.FabricLoader;
+
+import java.nio.file.Path;
 
 /**
  * The single registration block Strata puts through the Numen public gate.
@@ -29,7 +35,8 @@ final class StrataPlugin {
     private StrataPlugin() {}
 
     static void setup(NumenApi numen) {
-        StrataMod.LOG.info("[strata] Numen gate opened; registering the Phase 1 capability surface");
+        StrataMod.LOG.info("[strata] Numen gate opened; registering the survival capability surface");
+        SurvivalPlans.configure(numen.configDir());
 
         // A task runner is the only gate entry that makes a Strata task executable on
         // the Numen body. The record is the task's identity; the runner builds its
@@ -37,6 +44,14 @@ final class StrataPlugin {
         numen.taskRunner(ProbeTaskRecord.class, ProbeTask::new);
         numen.taskRunner(DigProbeTaskRecord.class, DigProbeTask::new);
         numen.taskRunner(UseProbeTaskRecord.class, UseProbeTask::new);
+
+        Path content = FabricLoader.getInstance().getModContainer(StrataMod.MOD_ID)
+                .flatMap(container -> container.findPath("numen"))
+                .orElse(null);
+        if (content == null) {
+            throw new IllegalStateException("[strata] bundled numen/ content is missing");
+        }
+        numen.bundleContent(content);
 
         // Observation surface. These are read-only notifications fired on the server
         // main thread; handlers must not advance tasks or block.
@@ -47,13 +62,16 @@ final class StrataPlugin {
         numen.on(CompanionEvent.RUN_STARTED, StrataEvents::onRunStarted);
         numen.on(CompanionEvent.RUN_ENDED, StrataEvents::onRunEnded);
 
-        // The Lua-facing group. Phase 1 proves the group is registered, described and
-        // callable; later phases add the real capabilities here.
+        // The Lua-facing groups. The probe remains available for compatibility checks,
+        // while the survival group owns the first end-to-end task chain.
         numen.api("probe", "Strata compatibility probe: deterministic walks that prove the task runner and body port are wired.",
                 StrataProbeApi.class);
+        numen.api("survival", "Strata's survival vertical slice state: collect, craft, navigate, fight, retreat and recover after death.",
+                StrataSurvivalApi.class);
 
         // A mailbox event type, so Strata can report its own facts to the brain later.
         numen.registerEventType("strata_probe", false);
+        numen.registerEventType("strata_survival", false);
 
         // Operator entry point: /numen strata probe
         numen.command(StrataCommands.probe());

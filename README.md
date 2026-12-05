@@ -11,6 +11,7 @@
 - 阶段2（Numen 身体端口）：**已完成**——统一端口、停止语义、11 项单测、真实服务器验收 12/12（`tools/verify_phase2.py`）。GameTest 因 1.21.11 工具链不可用，经用户确认以真实验收替代。证据：[docs/progress/phase-2.md](docs/progress/phase-2.md)。
 - 阶段3（同体战术后端与能力归属）：**已完成**——同体近战、`DENIED`、`NEEDS_CONSENT`、任务恢复、20 Agent tick 采样和唯一控制器矩阵均已验证。证据：[docs/progress/phase-3-capability-ownership.md](docs/progress/phase-3-capability-ownership.md)。
 - 阶段4（能力重叠与调度验证）：**已完成**——战斗、逃跑、导航、采集、生存反射和权限边界已经通过实服与源代码审计。证据：[docs/progress/phase-4-scheduling.md](docs/progress/phase-4-scheduling.md)。
+- 阶段5（生存纵向切片与 Vex 战术能力）：**已完成**——采集、合成、导航、战斗、撤退、死亡恢复以及同体盾牌、治疗、远程和响应式 PvP。证据：[docs/progress/phase-5-survival.md](docs/progress/phase-5-survival.md)。
 
 ## 文档
 
@@ -23,6 +24,7 @@
 | [docs/progress/phase-2.md](docs/progress/phase-2.md) | 阶段2 完成记录与真实验收证据 |
 | [docs/progress/phase-3-acceptance.md](docs/progress/phase-3-acceptance.md) | 阶段3同体近战、权限熔断和半径边界实服证据 |
 | [docs/progress/phase-4-scheduling.md](docs/progress/phase-4-scheduling.md) | 阶段4能力重叠、调度互斥和性能验证 |
+| [docs/progress/phase-5-survival.md](docs/progress/phase-5-survival.md) | 阶段5生存纵向切片和 Vex 同体战术能力 |
 | [docs/capability-ownership.md](docs/capability-ownership.md) | 能力归属矩阵 |
 | [docs/research/](docs/research/) | 生态调研、Numen 插件/身体端口契约、VexBot 版本审计 |
 | [GLOSSARY.md](GLOSSARY.md) | 术语表 |
@@ -50,10 +52,11 @@ cd ../Strata
 
 ## 验证
 
-- `./gradlew test`：11 项纯 JVM 单测（端口停止顺序、幂等、线程断言、任务停止释放、结果非空）。
+- `./gradlew test`：16 项纯 JVM 单测（端口停止顺序、幂等、线程断言、任务停止释放、结果非空和 Vex 战术模式门槛）。
 - `python tools/verify_phase2.py --log <server-log>`：对运行中的服务器做阶段2 端到端验收（移动停止、挖掘停止、权限 deny/ask、库存不变），需服务器 RCON 25591。
 - `python tools/verify_phase3_live.py`：对运行中的 Numen 实服验收战斗抢占、原任务保留和 20 Agent tick 采样。
 - `python tools/verify_phase3.py --log <server-log>`：检查阶段3启动、目标半径、成功交还和权限熔断日志。
+- `python tools/verify_phase5.py --log-root <numen-log-dir> --require-live`：检查阶段5源码契约、死亡恢复、盾牌、远程和 PvP 实服日志。
 - `python tools/verify_phase1.py`：自起专用服务器 + 无头主人客户端 + 探针任务。
 - `python tools/attach_and_probe.py <server-log>`：对已运行服务端做探针。
 - `python tools/mcp_probe.py --token <token> --companion <name>`：MCP 接管/交还。
@@ -61,4 +64,4 @@ cd ../Strata
 
 ## 许可
 
-Strata 自身以 LGPL-3.0-only 发布（待最终确认）。运行期依赖 Numen（LGPL-3.0-only）；VexBot 只作为固定版本的黑盒基准，其代码移植受许可证据限制，见 [docs/build-lock.md](docs/build-lock.md)。
+Strata 自身以 LGPL-3.0-only 发布（待最终确认）。运行期依赖 Numen（LGPL-3.0-only）。VexBot 固定版本同时作为行为基准和 MIT 算法来源，作者澄清与网页元数据差异见 [docs/build-lock.md](docs/build-lock.md)。

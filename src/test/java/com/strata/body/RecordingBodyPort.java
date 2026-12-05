@@ -2,6 +2,7 @@ package com.strata.body;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Set;
@@ -31,6 +32,19 @@ public final class RecordingBodyPort implements BodyPort {
     public BodyAction use() {
         return BodyAction.done("used");
     }
+
+    @Override
+    public BodyAction useItem() {
+        return BodyAction.done("used item");
+    }
+
+    @Override
+    public BodyAction holdItem(Item item, boolean offhand) {
+        return BodyAction.done("held item");
+    }
+
+    @Override
+    public void releaseUse() {}
 
     @Override
     public BodyAction selectHotbar(int slot) {

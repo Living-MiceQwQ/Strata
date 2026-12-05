@@ -40,4 +40,4 @@ PASS 20-agent tick sample stayed within the 5 ms budget
 
 ## 性能与后续边界
 
-20 Agent 采样满足 5ms tick 增量门槛。首次 baseline 处于服务器预热阶段，loaded 样本低于 baseline，后续空闲采样约 1.3ms。阶段4完成了调度和归属验证，完整 Vex 盾牌、治疗、远程、PvP 和高级移动行为保留给后续独立切片。
+20 Agent 采样满足 5ms tick 增量门槛。首次 baseline 处于服务器预热阶段，loaded 样本低于 baseline，后续空闲采样约 1.3ms。阶段4只完成调度和归属验证，阶段5已经在同体端口上完成盾牌、治疗、远程和 PvP 响应切片。Vex 的珍珠、水晶、Elytra 和高级移动行为仍属于后续独立切片。

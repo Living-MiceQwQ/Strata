@@ -2,6 +2,7 @@ package com.strata.body;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -25,11 +26,23 @@ public interface PortBackend {
 
     BodyAction use();
 
+    default BodyAction useItem() {
+        return use();
+    }
+
+    default BodyAction holdItem(Item item, boolean offhand) {
+        return BodyAction.serverRefused("item holding is not supported by this backend");
+    }
+
     BodyAction selectHotbar(int slot);
 
     void releaseMovement();
 
     void releaseMouse();
+
+    default void releaseUse() {
+        releaseMouse();
+    }
 
     BodyFacts facts();
 }
