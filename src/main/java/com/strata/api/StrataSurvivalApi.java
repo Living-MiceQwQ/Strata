@@ -17,7 +17,7 @@ public final class StrataSurvivalApi {
 
     public record State(String stage, int deaths, String lastDeath, boolean recovering) {}
 
-    @Fn("Start or resume Strata's survival milestone state for this body.")
+    @Fn("Start or resume tracking survival milestones.")
     @Example("strata.survival.begin()")
     public static State begin(ServerCall call) {
         return state(SurvivalPlans.start(call.her()));
@@ -25,7 +25,7 @@ public final class StrataSurvivalApi {
 
     public record Mark(@Doc("Milestone name: collect, craft, navigate, combat, retreat or complete.") String stage) {}
 
-    @Fn("Record the next survival milestone after a native Numen action completes.")
+    @Fn("Record a completed survival milestone.")
     @Example("strata.survival.mark(\"craft\")")
     public static State mark(ServerCall call, Mark args) {
         String value = args.stage().trim().toUpperCase(Locale.ROOT);

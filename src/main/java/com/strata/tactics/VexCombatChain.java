@@ -46,13 +46,13 @@ public final class VexCombatChain implements Task, Reflex {
     public TaskState tick(NumenPlayer body) {
         LivingEntity target = candidate;
         candidate = null;
-        if (!VexTargeting.eligible(body, target)) {
+        if (!VexTargeting.admits(body, target, false) || !AutomaticThreats.canEngage(body, target)) {
             return TaskState.RUNNING;
         }
         if (!target.getUUID().equals(engaged)) {
             engaged = target.getUUID();
-            StrataMod.LOG.info("[strata-vex] engaging target={} distance={}",
-                    target.getName().getString(), body.distanceTo(target));
+            StrataMod.LOG.info("[strata-vex] engaging target={} distance={} body={}",
+                    target.getName().getString(), body.distanceTo(target), body.getScoreboardName());
         }
 
         BodyAction result = driver.tick(target);
@@ -72,7 +72,7 @@ public final class VexCombatChain implements Task, Reflex {
             driver.stop();
         }
         if (engaged != null) {
-            StrataMod.LOG.info("[strata-vex] combat released body reason={}", why);
+            StrataMod.LOG.info("[strata-vex] combat released body reason={} companion={}", why, body.getScoreboardName());
             engaged = null;
         }
     }
@@ -89,6 +89,6 @@ public final class VexCombatChain implements Task, Reflex {
 
     @Override
     public String describe() {
-        return "同一具身体内的 Vex 战术反射，失败时让位给 Numen 原生战斗";
+        return "自动应对正在威胁你的敌人。";
     }
 }

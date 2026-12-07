@@ -9,9 +9,7 @@ import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vexbot.EffectiveSettings;
@@ -51,11 +49,6 @@ abstract class VexSwordTargetingMixin {
     @Redirect(method = "findAutoTarget", at = @At(value = "INVOKE", target = "Lvexbot/EffectiveSettings;targetBots()Z"))
     private boolean strata$bots(EffectiveSettings settings) {
         return !VexTargeting.selectingForNumen() && settings.targetBots();
-    }
-
-    @ModifyConstant(method = "findAutoTarget", constant = @Constant(doubleValue = 64.0))
-    private double strata$limitScan(double radius) {
-        return VexTargeting.selectingForNumen() ? VexTargeting.SCAN_RADIUS : radius;
     }
 
     @Inject(method = "lambda$findAutoTarget$3", at = @At("RETURN"), cancellable = true)

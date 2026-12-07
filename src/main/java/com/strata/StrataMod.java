@@ -4,6 +4,7 @@ import com.dwinovo.numen.api.NumenPlugins;
 import com.dwinovo.numen.api.task.BrainChains;
 import com.dwinovo.numen.api.task.reflex.PolicyReflex;
 import com.dwinovo.numen.api.task.reflex.ReflexRegistry;
+import com.strata.tactics.BlastAvoidanceChain;
 import com.strata.tactics.TacticalSettings;
 import com.strata.tactics.VexCombatChain;
 import net.fabricmc.api.ModInitializer;
@@ -28,9 +29,10 @@ public final class StrataMod implements ModInitializer {
         // Brain instances are created after mod initialization. Registering through the
         // public chain seam lets the same-body tactical backend sit between Numen's flee
         // and native mob-defense chains without forking Numen internals.
+        BrainChains.register(22, BlastAvoidanceChain::new);
         BrainChains.register(29, VexCombatChain::new);
-        ReflexRegistry.register(new PolicyReflex(VexCombatChain.ID,
-                "同一具身体内的 Vex 战术反射"));
+        ReflexRegistry.register(new PolicyReflex(BlastAvoidanceChain.ID, "躲避即将发生的爆炸"));
+        ReflexRegistry.register(new PolicyReflex(VexCombatChain.ID, "自动战斗自卫"));
         LOG.info("[strata] initializing; namespace={} vexEnabled={} pvpEnabled={} tacticalChainOrder=29 brainChains={}",
                 MOD_ID, TacticalSettings.enabled(), TacticalSettings.pvpEnabled(), BrainChains.size());
         NumenPlugins.register(MOD_ID, StrataPlugin::setup);

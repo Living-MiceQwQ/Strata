@@ -27,6 +27,7 @@ import vexbot.bot.ai.WeaponSelector.WeaponType;
 
 /** Extends Numen's flee reflex with Vex retreat steps, healing and counterfire. */
 public final class VexRetreatTask implements Task {
+    public static final double LOCAL_RETREAT_RANGE = 12.0;
 
     private static final String NUMEN_FLEE = "com.dwinovo.numen.task.chain.FleeChain";
     private static final int RECENT_HIT_TICKS = 20;
@@ -80,11 +81,12 @@ public final class VexRetreatTask implements Task {
         }
 
         LivingEntity attacker = body.getLastHurtByMob();
-        if (attacker != null && (!attacker.isAlive() || attacker.level() != body.level())) {
+        if (!AutomaticThreats.canEngage(body, attacker)) {
             attacker = null;
         }
         boolean wasHealing = healing.isHealing();
-        boolean nativeRetreat = TacticalSettings.healingEnabled() && attacker != null && VexTargeting.eligible(body, attacker)
+        boolean nativeRetreat = TacticalSettings.healingEnabled() && attacker != null
+                && VexTargeting.admits(body, attacker, false) && body.distanceTo(attacker) <= LOCAL_RETREAT_RANGE
                 && EffectiveSettings.of(body.getScoreboardName()).retreat()
                 && Permission.judge(body, Action.attack(attacker)).kind() == Verdict.Kind.ALLOW;
         if (nativeRetreat) {
@@ -123,7 +125,7 @@ public final class VexRetreatTask implements Task {
     }
 
     private TaskState moveAway(NumenPlayer body, LivingEntity attacker) {
-        if (started && attacker != null && body.distanceTo(attacker) <= VexTargeting.SCAN_RADIUS
+        if (started && attacker != null && body.distanceTo(attacker) <= LOCAL_RETREAT_RANGE
                 && !body.isInWater() && nativeStep(attacker)) {
             if (!vexMovement) {
                 flee.stop(body, StopReason.PREEMPTED);

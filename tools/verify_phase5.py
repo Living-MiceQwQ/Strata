@@ -46,8 +46,8 @@ def main() -> int:
     source_contains("survival Lua exposes all milestones",
                     "src/main/resources/numen/modules/strata/survival.lua",
                     'mark("collect")', 'mark("craft")', 'mark("navigate")',
-                    'mark("combat")', 'mark("retreat")', 'numen.move.away',
-                    'strata.vex.clear', 'mark("complete")')
+                    'mark("combat")', 'mark("retreat")', 'strata.vex.retreat',
+                    'strata.vex.travel', 'strata.vex.harvest', 'strata.vex.clear', 'mark("complete")')
     source_contains("survival state persists death recovery",
                     "src/main/java/com/strata/survival/SurvivalPlans.java",
                     "DEATH_RECOVERY", "onDeath", "onSpawn", "properties.store")

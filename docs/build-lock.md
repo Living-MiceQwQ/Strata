@@ -6,7 +6,7 @@
 ./gradlew build
 ```
 
-Windows 使用 `gradlew.bat build`。构建产物位于 `build/libs/`。`strata-0.1.0.jar` 是经过 Loom 重映射的安装包，`-sources.jar` 用于阅读源码，`build/devlibs/` 用于开发环境。
+Windows 使用 `gradlew.bat build`。构建产物位于 `build/libs/`。`strata-0.2.0.jar` 是经过 Loom 重映射的安装包，`-sources.jar` 用于阅读源码，`build/devlibs/` 用于开发环境。
 
 | 依赖 | 锁定来源 |
 | --- | --- |

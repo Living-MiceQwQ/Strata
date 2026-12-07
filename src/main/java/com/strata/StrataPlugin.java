@@ -2,7 +2,6 @@ package com.strata;
 
 import com.dwinovo.numen.api.CompanionEvent;
 import com.dwinovo.numen.api.NumenApi;
-import com.strata.api.StrataProbeApi;
 import com.strata.api.StrataSurvivalApi;
 import com.strata.api.StrataVexApi;
 import com.strata.command.StrataCommands;
@@ -66,16 +65,11 @@ final class StrataPlugin {
         numen.on(CompanionEvent.RUN_STARTED, StrataEvents::onRunStarted);
         numen.on(CompanionEvent.RUN_ENDED, StrataEvents::onRunEnded);
 
-        // The Lua-facing groups. The probe remains available for compatibility checks,
-        // while the survival group owns the first end-to-end task chain.
-        numen.api("probe", "Strata compatibility probe: deterministic walks that prove the task runner and body port are wired.",
-                StrataProbeApi.class);
-        numen.api("survival", "Strata's survival vertical slice state: collect, craft, navigate, fight, retreat and recover after death.",
+        // Movement goes through the same Lua group as the rest of the Vex objectives.
+        numen.api("survival", "Track survival milestones and recovery after death.",
                 StrataSurvivalApi.class);
-        numen.api("vex", "VexBot execution on your own body. Use attack for combat, travel and follow for movement, "
-                + "patrol or wander for exploration, mine for an explicit region, upkeep for combat supplies, "
-                + "and skirmish for the original free-for-all behavior. "
-                + "Use Numen for tasks such as general crafting and construction.", StrataVexApi.class);
+        numen.api("vex", "Combat, movement, exploration, mining and upkeep.",
+                StrataVexApi.functions());
 
         // A mailbox event type, so Strata can report its own facts to the brain later.
         numen.registerEventType("strata_probe", false);

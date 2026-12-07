@@ -1,6 +1,8 @@
 package com.strata.tactics;
 
 import com.dwinovo.numen.api.entity.NumenPlayer;
+import com.dwinovo.numen.api.permission.Action;
+import com.dwinovo.numen.api.permission.Permission;
 import com.strata.mixin.VexSwordPvpAccess;
 
 import net.minecraft.world.entity.LivingEntity;
@@ -11,41 +13,45 @@ import vexbot.EffectiveSettings;
 /** The candidates a Numen body admits to Vex's original target selection. */
 public final class VexTargeting {
 
-    public static final double SCAN_RADIUS = 12.0;
-    private static final ThreadLocal<NumenPlayer> BODY = new ThreadLocal<>();
+    private static final ThreadLocal<Selection> SELECTION = new ThreadLocal<>();
+
+    private record Selection(NumenPlayer body, boolean proactive) {}
 
     private VexTargeting() {}
 
     static LivingEntity select(NumenPlayer body, VexSwordPvpAccess controller) {
-        BODY.set(body);
+        String name = body.getScoreboardName();
+        EffectiveSettings settings = EffectiveSettings.of(name);
+        Selection selection = new Selection(body, settings.autoTarget() && settings.targetMobs());
+        SELECTION.set(selection);
         try {
             LivingEntity target = controller.strata$findTarget();
-            if (eligible(body, target)) {
+            if (canDefendAgainst(selection, target)) {
                 return target;
             }
-            String name = body.getScoreboardName();
-            return controller.strata$findAutoTarget(EffectiveSettings.of(name), name);
+            // Look for mobs already targeting the companion even if proactive targeting is off.
+            return controller.strata$findAutoTarget(settings, name);
         } finally {
-            BODY.remove();
+            SELECTION.remove();
         }
     }
 
     public static boolean selectingForNumen() {
-        return BODY.get() != null;
+        return SELECTION.get() != null;
     }
 
     public static boolean permitsMob(Mob mob) {
-        NumenPlayer body = BODY.get();
-        if (body == null) {
-            return true;
-        }
-        EffectiveSettings settings = EffectiveSettings.of(body.getScoreboardName());
-        return eligible(body, mob) && (mob.getTarget() == body || body.getLastHurtByMob() == mob
-                || settings.autoTarget() && settings.targetMobs());
+        Selection selection = SELECTION.get();
+        return selection == null || canDefendAgainst(selection, mob);
     }
 
-    static boolean eligible(NumenPlayer body, LivingEntity target) {
-        return admits(body, target, false) && body.distanceTo(target) <= SCAN_RADIUS;
+    private static boolean canDefendAgainst(Selection selection, LivingEntity target) {
+        NumenPlayer body = selection.body();
+        return admits(body, target, false)
+                && (target instanceof Mob mob ? selection.proactive() || mob.getTarget() == body
+                        || body.getLastHurtByMob() == mob : target instanceof ServerPlayer)
+                && Permission.judge(body, Action.attack(target)).allowed()
+                && AutomaticThreats.canEngage(body, target);
     }
 
     public static boolean admits(NumenPlayer body, LivingEntity target, boolean ordered) {

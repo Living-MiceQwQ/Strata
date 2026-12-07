@@ -7,11 +7,7 @@ local function option(opts, name, fallback)
   return value == nil and fallback or value
 end
 
----Run the bounded survival milestone in one serial Numen program.
----It mines a nearby log cluster and picks up its drops, crafts a wooden tool chain,
----walks to a nearby stone cluster and upgrades the tool, retreats from a visible
----hostile when requested, then clears the remaining nearby hostiles. Native Numen
----reflection chains can interrupt every body task and resume it afterward.
+---Gather wood and stone, craft tools, and handle nearby threats.
 ---@param opts? {log?: string, stone?: string, radius?: integer, threat_radius?: integer, fight_radius?: integer, retreat_distance?: integer}
 ---@return table result dug integer, crafted table, fights integer, retreat boolean
 function M.run(opts)
@@ -32,8 +28,8 @@ function M.run(opts)
 
   local log_cluster = logs[1]
   strata.survival.mark("collect")
-  numen.move.walk(log_cluster.nearest, 2)
-  local dug = numen.work.mine(log_cluster)
+  strata.vex.travel(log_cluster.nearest, 2)
+  local dug = strata.vex.harvest(log_cluster)
 
   strata.survival.mark("craft")
   local crafted = {}
@@ -51,8 +47,8 @@ function M.run(opts)
   local stones = numen.scan.blocks(stone_name, {radius = radius})
   if #stones > 0 then
     strata.survival.mark("navigate")
-    numen.move.walk(stones[1].nearest, 2)
-    dug = dug + numen.work.mine(stones[1])
+    strata.vex.travel(stones[1].nearest, 2)
+    dug = dug + strata.vex.harvest(stones[1])
     make("minecraft:stone_pickaxe", 1)
   end
 
@@ -60,7 +56,7 @@ function M.run(opts)
   local nearby = numen.scan.entities("hostile", {radius = threat_radius})
   if retreat_distance > 0 and #nearby > 0 then
     strata.survival.mark("retreat")
-    numen.move.away(nearby[1], retreat_distance)
+    strata.vex.retreat(nearby[1], retreat_distance)
     retreated = true
   end
 

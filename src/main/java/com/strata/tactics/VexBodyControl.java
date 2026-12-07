@@ -65,7 +65,8 @@ public final class VexBodyControl extends BotPlayerActionPack {
     }
 
     public LivingEntity acceptNativeTarget(LivingEntity selected) {
-        target = VexTargeting.admits(body, selected, true) && allowAttackPermission(selected) ? selected : null;
+        target = VexTargeting.admits(body, selected, true) && AutomaticThreats.canEngage(body, selected)
+                && allowAttackPermission(selected) ? selected : null;
         return target;
     }
 

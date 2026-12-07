@@ -6,11 +6,14 @@ import com.dwinovo.numen.api.task.TaskResult;
 import com.dwinovo.numen.api.task.TaskState;
 import com.dwinovo.numen.script.ErrorKind;
 import com.strata.body.BodyAction;
+import com.strata.mixin.VexHealingAccess;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import vexbot.bot.BotManager;
+import vexbot.bot.ai.FollowFormation;
+import vexbot.bot.ai.HealingController;
 import vexbot.march.TeamMarch;
 import vexbot.march.TeamMine;
 import vexbot.path.BotPath;
@@ -37,6 +40,7 @@ public final class VexOrderTask implements Task {
     private TeamMine.Job mining;
     private WanderAreas.Area area;
     private LivingEntity opponent;
+    private HealingController retreat;
     private boolean following;
     private boolean patrolling;
     private Boolean previousFfa;
@@ -71,6 +75,7 @@ public final class VexOrderTask implements Task {
             case VexOrder.Attack attack -> fight(attack);
             case VexOrder.Travel travel -> travel(travel);
             case VexOrder.Follow follow -> follow(follow);
+            case VexOrder.Retreat retreat -> retreat(retreat);
             case VexOrder.Patrol patrol -> patrol(patrol);
             case VexOrder.Wander wander -> wander(wander);
             case VexOrder.Mine mine -> mine(mine);
@@ -97,8 +102,12 @@ public final class VexOrderTask implements Task {
     }
 
     private TaskState travel(VexOrder.Travel order) {
+        Vec3 destination = Vec3.atBottomCenterOf(order.destination());
+        if (order.distance() > 0 && body.position().distanceToSqr(destination) <= order.distance() * order.distance()) {
+            return done("Reached within " + order.distance() + " blocks of " + order.destination().toShortString());
+        }
         if (march == null) {
-            march = TeamMarch.startSolo(name, TeamMarch.Destination.at(Vec3.atBottomCenterOf(order.destination())),
+            march = TeamMarch.startSolo(name, TeamMarch.Destination.at(destination),
                     dimension, TeamMarch.Arrival.hold());
         }
         BodyAction action = vex.run(null,
@@ -109,15 +118,47 @@ public final class VexOrderTask implements Task {
     private TaskState follow(VexOrder.Follow order) {
         ServerPlayer leader = server.getPlayerList().getPlayer(order.player());
         if (leader == null || leader.level() != body.level() || !leader.isAlive()) {
-            return fail(ErrorKind.NOT_FOUND, "The Vex follow target left this dimension");
+            pauseFollow();
+            return order.owner() ? finishFollowAt(order.duration())
+                    : fail(ErrorKind.NOT_FOUND, "The Vex follow target left this dimension");
+        }
+        if (!order.elytra() && order.formation() == FollowFormation.Type.NONE
+                && body.distanceToSqr(leader) <= order.distance() * order.distance()) {
+            pauseFollow();
+            return finishFollowAt(order.duration());
         }
         BodyAction action = vex.tickOrders(() -> {
             if (!following) {
-                BotManager.setFollowTarget(name, leader.getScoreboardName(), order.formation(), 3, order.elytra());
+                BotManager.setFollowTarget(name, leader.getScoreboardName(), order.formation(), order.distance(), order.elytra());
                 following = true;
             }
         });
         return timed(action, order.duration(), "Vex escort completed");
+    }
+
+    private void pauseFollow() {
+        if (following) {
+            vex.stop();
+            BotManager.clearFollowTarget(name);
+            following = false;
+        }
+    }
+
+    private TaskState finishFollowAt(int duration) {
+        return ticks >= duration ? done("Vex escort completed") : TaskState.RUNNING;
+    }
+
+    private TaskState retreat(VexOrder.Retreat order) {
+        if (body.position().distanceToSqr(order.origin()) >= order.distance() * order.distance()) {
+            return done("Retreated " + order.distance() + " blocks from the threat's position");
+        }
+        if (!(body.level().getEntity(order.target()) instanceof LivingEntity threat) || !threat.isAlive()) {
+            return fail(ErrorKind.NOT_FOUND, "The Vex retreat target is gone");
+        }
+        if (retreat == null) {
+            retreat = new HealingController(body, server);
+        }
+        return check(vex.run(null, () -> ((VexHealingAccess) (Object) retreat).strata$fleeFrom(threat)));
     }
 
     private TaskState patrol(VexOrder.Patrol order) {
@@ -207,6 +248,7 @@ public final class VexOrderTask implements Task {
             BotManager.clearFollowTarget(name);
             following = false;
         }
+        retreat = null;
         if (previousFfa != null) {
             BotManager.setFfaLootMode(name, previousFfa);
             previousFfa = null;
