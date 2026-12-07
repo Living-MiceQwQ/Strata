@@ -5,7 +5,8 @@ import com.dwinovo.numen.api.task.Task;
 import com.dwinovo.numen.api.task.TaskState;
 import com.dwinovo.numen.api.task.reflex.Reflex;
 import com.strata.StrataMod;
-import com.strata.body.BodyPorts;
+import com.strata.body.BodyAction;
+import net.minecraft.world.entity.LivingEntity;
 
 import java.util.UUID;
 
@@ -20,13 +21,10 @@ public final class VexCombatChain implements Task, Reflex {
 
     private static final long CIRCUIT_BREAK_TICKS = 40;
 
-    private VexCombatTask fight;
+    private VexDriver driver;
+    private LivingEntity candidate;
     private long blockedUntil = Long.MIN_VALUE;
-    private UUID announcedCandidate;
-
-    public VexCombatChain() {
-        StrataMod.LOG.info("[strata-vex] chain instance created enabled={}", TacticalSettings.enabled());
-    }
+    private UUID engaged;
 
     @Override
     public boolean canRun(NumenPlayer body) {
@@ -37,48 +35,45 @@ public final class VexCombatChain implements Task, Reflex {
         if (now < blockedUntil) {
             return false;
         }
-        if (fight != null) {
-            return true;
+        if (driver == null) {
+            driver = new VexDriver(body);
         }
-        var candidate = VexTargeting.nearestThreat(body);
-        if (candidate.isPresent() && !candidate.get().getUUID().equals(announcedCandidate)) {
-            announcedCandidate = candidate.get().getUUID();
-            StrataMod.LOG.info("[strata-vex] threat candidate={} distance={}",
-                    candidate.get().getName().getString(), body.distanceTo(candidate.get()));
-        }
-        return candidate.isPresent();
+        candidate = driver.selectThreat();
+        return candidate != null;
     }
 
     @Override
     public TaskState tick(NumenPlayer body) {
-        if (fight == null) {
-            var target = VexTargeting.nearestThreat(body);
-            if (target.isEmpty()) {
-                return TaskState.RUNNING;
-            }
+        LivingEntity target = candidate;
+        candidate = null;
+        if (!VexTargeting.eligible(body, target)) {
+            return TaskState.RUNNING;
+        }
+        if (!target.getUUID().equals(engaged)) {
+            engaged = target.getUUID();
             StrataMod.LOG.info("[strata-vex] engaging target={} distance={}",
-                    target.get().getName().getString(), body.distanceTo(target.get()));
-            fight = new VexCombatTask(BodyPorts.of(body), target.get().getUUID());
+                    target.getName().getString(), body.distanceTo(target));
         }
 
-        TaskState state = fight.tick(body);
-        if (state != TaskState.RUNNING) {
-            if (state == TaskState.FAILED) {
-                blockedUntil = body.level().getGameTime() + CIRCUIT_BREAK_TICKS;
-                StrataMod.LOG.info("[strata-vex] backend failed for {} ticks: {}",
-                        CIRCUIT_BREAK_TICKS, fight.failure());
-            } else {
-                StrataMod.LOG.info("[strata-vex] combat released body state={}", state);
-            }
-            fight = null;
+        BodyAction result = driver.tick(target);
+        if (result.refused()) {
+            blockedUntil = body.level().getGameTime() + CIRCUIT_BREAK_TICKS;
+            StrataMod.LOG.info("[strata-vex] backend failed for {} ticks: {}: {}",
+                    CIRCUIT_BREAK_TICKS, result.status(), result.detail());
+            stop(body, StopReason.PREEMPTED);
         }
         return TaskState.RUNNING;
     }
 
     @Override
     public void stop(NumenPlayer body, StopReason why) {
-        if (fight != null) {
-            fight.stop(body, why);
+        candidate = null;
+        if (driver != null) {
+            driver.stop();
+        }
+        if (engaged != null) {
+            StrataMod.LOG.info("[strata-vex] combat released body reason={}", why);
+            engaged = null;
         }
     }
 

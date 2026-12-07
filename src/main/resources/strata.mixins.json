@@ -1,0 +1,33 @@
+{
+  "required": true,
+  "package": "com.strata.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BrainChainsMixin",
+    "OpenCodeGoSessionMixin",
+    "VexActionPackAccess",
+    "VexBotCommandsMixin",
+    "VexBotOrdersMixin",
+    "VexClutchAccess",
+    "VexClutchPermissionMixin",
+    "VexFabricInternalsMixin",
+    "VexGameModePermissionMixin",
+    "VexHealingAccess",
+    "VexHealingSettingsMixin",
+    "VexIdleSelectionMixin",
+    "VexInteractionPermissionMixin",
+    "VexItemUseMixin",
+    "VexLevelPermissionMixin",
+    "VexMiningOrderMixin",
+    "VexPlayerPermissionMixin",
+    "VexRangedSettingsMixin",
+    "VexRestockPermissionMixin",
+    "VexShieldSettingsMixin",
+    "VexSwordPvpAccess",
+    "VexSwordTargetingMixin",
+    "VexWanderOrderMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

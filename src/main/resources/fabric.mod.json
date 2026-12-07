@@ -3,27 +3,30 @@
   "id": "strata",
   "version": "${version}",
   "name": "Strata",
-  "description": "An agent built from layers: an LLM brain on the Numen body, a deterministic tactical backend, and long-term memory. First target is a verifiable survival vertical slice.",
+  "description": "A Minecraft agent with Numen model planning and VexBot tactical execution on one body.",
   "authors": [
     "buckx"
   ],
   "contact": {
-    "homepage": "https://github.com/",
-    "sources": "https://github.com/"
+    "homepage": "https://github.com/Living-MiceQwQ/Strata",
+    "sources": "https://github.com/Living-MiceQwQ/Strata",
+    "issues": "https://github.com/Living-MiceQwQ/Strata/issues"
   },
-  "license": "LGPL-3.0-only",
+  "license": "MIT",
   "environment": "*",
   "entrypoints": {
     "main": [
       "com.strata.StrataMod"
     ]
   },
+  "mixins": ["strata.mixins.json"],
   "depends": {
     "fabricloader": ">=${loader_version}",
     "fabric-api": "*",
-    "minecraft": "~${minecraft_version}",
+    "minecraft": "=${minecraft_version}",
     "java": ">=${java_version}",
-    "numen_api": "*",
-    "numen": "*"
+    "numen_api": "=${numen_version}",
+    "numen": "=${numen_version}",
+    "vexbot": "=${vexbot_version}"
   }
 }

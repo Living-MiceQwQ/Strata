@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -67,6 +68,9 @@ final class NumenBodyBackend implements PortBackend {
             return BodyAction.missed("no target");
         }
         body.look().atNearest(target.getBoundingBox());
+        if (!(body.mouse().pick() instanceof EntityHitResult hit) || hit.getEntity() != target) {
+            return BodyAction.missed("crosshair is not on " + target.getName().getString());
+        }
         return switch (body.mouse().attack()) {
             case Mouse.Blow.Landed landed -> BodyAction.done("hit " + landed.target().getName().getString());
             case Mouse.Blow.Refused refused -> refusal(refused.reason());

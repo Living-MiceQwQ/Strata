@@ -13,11 +13,17 @@ base {
 }
 
 repositories {
-    // The pinned Numen API artifacts published from the local 1.21.11 checkout.
-    // See docs/progress/phase-1.md for the exact build/publish command.
-    maven {
-        name = 'localNumen'
-        url = uri("${rootDir}/${project.numen_maven_dir}")
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Numen'
+                url = uri(providers.gradleProperty('numen_maven_url').getOrElse(
+                        "https://raw.githubusercontent.com/Dwinovo/numen-maven/${project.numen_maven_revision}"))
+            }
+        }
+        filter {
+            includeGroup 'com.dwinovo.numen'
+        }
     }
     mavenCentral()
     // Loom registers Mojang's library repository first, and that host is unreachable
@@ -38,6 +44,17 @@ repositories {
             includeGroup 'org.apiguardian'
         }
     }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
+            }
+        }
+        filter {
+            includeModule('maven.modrinth', 'vexbot')
+        }
+    }
     maven {
         name = 'Fabric'
         url = 'https://maven.fabricmc.net/'
@@ -50,6 +67,7 @@ dependencies {
 
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation("maven.modrinth:vexbot:${project.vexbot_release_id}") { transitive = false }
 
     // Numen public API: the slim common jar uses official Mojang names, so it is a plain
     // compileOnly dependency (the official third-party sample does the same). The POM
@@ -92,12 +110,16 @@ processResources {
     inputs.property 'minecraft_version', project.minecraft_version
     inputs.property 'loader_version', project.loader_version
     inputs.property 'java_version', project.java_version
+    inputs.property 'numen_version', project.numen_version
+    inputs.property 'vexbot_version', project.vexbot_version
 
     filesMatching('fabric.mod.json') {
         expand version: project.version,
                minecraft_version: project.minecraft_version,
                loader_version: project.loader_version,
-               java_version: project.java_version
+               java_version: project.java_version,
+               numen_version: project.numen_version,
+               vexbot_version: project.vexbot_version
     }
 }
 

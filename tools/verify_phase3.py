@@ -16,11 +16,12 @@ import argparse
 import os
 import re
 import sys
+from pathlib import Path
 
 
 SCAN_RADIUS = 12.0
 ENGAGE_RE = re.compile(r"\[strata-vex\] engaging target=.* distance=(?P<distance>-?\d+(?:\.\d+)?)")
-RELEASE_RE = re.compile(r"\[strata-vex\] combat released body state=SUCCESS")
+RELEASE_RE = re.compile(r"\[strata-vex\] combat released body (?:state=SUCCESS|reason=PREEMPTED)")
 DENIED_RE = re.compile(r"\[strata-vex\] backend failed for \d+ ticks: DENIED: denied by rule attack\(hostile\)")
 CONSENT_RE = re.compile(r"\[strata-vex\] backend failed for \d+ ticks: NEEDS_CONSENT: is hostile: needs the owner's consent")
 
@@ -38,6 +39,10 @@ def read_lines(path: str) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--log", required=True, help="latest.log from the Numen development server")
+    release_properties = (Path(__file__).resolve().parent.parent / "gradle.properties").read_text(encoding="utf-8")
+    pinned_vexbot = re.search(r"^vexbot_version=(.+)$", release_properties, re.MULTILINE).group(1)
+    parser.add_argument("--vexbot-version", default=pinned_vexbot,
+                        help="expected VexBot version in the log (default: gradle.properties)")
     parser.add_argument("--require-denial", action="store_true",
                         help="require a DENIED attack(hostile) scenario in this log")
     parser.add_argument("--require-consent", action="store_true",
@@ -63,12 +68,13 @@ def main() -> int:
     )
     check(
         "VexBot and Strata load in the same server",
-        any("vexbot 3.2.5+mc1.21.11" in line for line in lines)
+        any(f"vexbot {args.vexbot_version}" in line for line in lines)
         and any("[strata] initializing" in line for line in lines),
     )
     check(
-        "tactical chain is instantiated enabled",
-        any("[strata-vex] chain instance created enabled=true" in line for line in lines),
+        "Vex execution is enabled",
+        any("[strata-vex] chain instance created enabled=true" in line
+            or "[strata] initializing" in line and "vexEnabled=true" in line for line in lines),
     )
 
     engagements: list[tuple[int, float, str]] = []

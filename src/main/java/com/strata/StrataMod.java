@@ -4,6 +4,7 @@ import com.dwinovo.numen.api.NumenPlugins;
 import com.dwinovo.numen.api.task.BrainChains;
 import com.dwinovo.numen.api.task.reflex.PolicyReflex;
 import com.dwinovo.numen.api.task.reflex.ReflexRegistry;
+import com.strata.tactics.TacticalSettings;
 import com.strata.tactics.VexCombatChain;
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
@@ -30,8 +31,8 @@ public final class StrataMod implements ModInitializer {
         BrainChains.register(29, VexCombatChain::new);
         ReflexRegistry.register(new PolicyReflex(VexCombatChain.ID,
                 "同一具身体内的 Vex 战术反射"));
-        LOG.info("[strata] initializing; registering the Numen plugin namespace '{}' tacticalChainOrder=29 brainChains={}",
-                MOD_ID, BrainChains.size());
+        LOG.info("[strata] initializing; namespace={} vexEnabled={} pvpEnabled={} tacticalChainOrder=29 brainChains={}",
+                MOD_ID, TacticalSettings.enabled(), TacticalSettings.pvpEnabled(), BrainChains.size());
         NumenPlugins.register(MOD_ID, StrataPlugin::setup);
     }
 }

@@ -8,8 +8,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Strata's single body port.
  *
- * <p>Every controller (task, reflex, scripted probe) acts through this interface and
- * nothing else: movement, look, attacks, digging, item use, hotbar selection, a
+ * <p>Strata actions go through this interface: movement, look, attacks, digging, item use, hotbar selection, a
  * mandatory {@link #stopAll()} and a read-only snapshot. That keeps "who owns the body
  * this tick" a Numen scheduling question while "how an action is expressed" stays
  * Strata's.

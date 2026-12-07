@@ -23,7 +23,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 BOT_SCRIPT = ROOT / "tools" / "mc_owner_bot.js"
 BOT_TOOLS = ROOT / ".server" / "tools"
-LOG = Path(r"C:\Users\buckx\Desktop\minecraft-numen-audit\numen\fabric\runs\server\logs\latest.log")
+DEFAULT_LOG = ROOT.parent / "minecraft-numen-audit" / "numen" / "fabric" / "runs" / "server" / "logs" / "latest.log"
+LOG = Path(os.environ.get("STRATA_SERVER_LOG", DEFAULT_LOG))
 RCON_HOST = "127.0.0.1"
 RCON_PORT = 25591
 RCON_PASSWORD = "strata"

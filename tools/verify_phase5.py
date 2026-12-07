@@ -47,22 +47,23 @@ def main() -> int:
                     "src/main/resources/numen/modules/strata/survival.lua",
                     'mark("collect")', 'mark("craft")', 'mark("navigate")',
                     'mark("combat")', 'mark("retreat")', 'numen.move.away',
-                    'numen.fight.clear', 'mark("complete")')
+                    'strata.vex.clear', 'mark("complete")')
     source_contains("survival state persists death recovery",
                     "src/main/java/com/strata/survival/SurvivalPlans.java",
                     "DEATH_RECOVERY", "onDeath", "onSpawn", "properties.store")
     source_contains("Vex body port has continuous item actions",
                     "src/main/java/com/strata/body/BodyPort.java",
                     "useItem", "holdItem", "releaseUse")
-    source_contains("Vex task implements shield healing and ranged modes",
-                    "src/main/java/com/strata/tactics/VexCombatTask.java",
-                    "case HEAL", "case SHIELD", "case RANGED", "holdItem", "releaseUse")
-    source_contains("PvP targeting is opt-in and response-only",
+    source_contains("same-body tactics run the original VexBot combat loop",
+                    "src/main/java/com/strata/tactics/VexDriver.java",
+                    "new SwordPvpController(body,", "controller().tick()", "controller.shutdown()")
+    source_contains("automatic PvP reactions require the server switch and preceding combat",
                     "src/main/java/com/strata/tactics/VexTargeting.java",
-                    "pvpEnabled", "ServerPlayer", "lastAttacker", "getLastHurtByMob")
-    source_contains("healing policy respects vanilla hunger",
-                    "src/main/java/com/strata/tactics/VexTacticalPolicy.java",
-                    "foodLevel < 20", "isAlwaysEat", "GOLDEN_APPLE")
+                    "pvpEnabled", "ServerPlayer", "isOwnedByPlayer", "getLastHurtByMob", "strata$findTarget")
+    source_contains("Vex direct attacks check Numen permission and release their state on stop",
+                    "src/main/java/com/strata/tactics/VexBodyControl.java",
+                    "Permission.judge(body, action)", "allowAttack", "super.stopAll()",
+                    "body.stopUsingItem()", "port.stopAll()")
 
     log_root = args.log_root
     if log_root is None:

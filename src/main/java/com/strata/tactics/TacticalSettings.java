@@ -1,6 +1,6 @@
 package com.strata.tactics;
 
-/** Runtime switches for the experimental same-body tactical layer. */
+/** Runtime switches for Vex execution on the Numen body. */
 public final class TacticalSettings {
 
     private static final String ENABLED_PROPERTY = "strata.vex.tactics.enabled";
@@ -11,12 +11,12 @@ public final class TacticalSettings {
 
     private TacticalSettings() {}
 
-    /** The tactical backend remains opt-in while the server rollout is being staged. */
+    /** Operators can disable Vex execution for compatibility checks. */
     public static boolean enabled() {
-        return Boolean.parseBoolean(System.getProperty(ENABLED_PROPERTY, "false"));
+        return Boolean.parseBoolean(System.getProperty(ENABLED_PROPERTY, "true"));
     }
 
-    /** PvP is opt-in and only reacts to a player who has exchanged damage with the body. */
+    /** Automatic PvP reactions and active PvP orders require this separate switch. */
     public static boolean pvpEnabled() {
         return enabled() && Boolean.parseBoolean(System.getProperty(PVP_PROPERTY, "false"));
     }

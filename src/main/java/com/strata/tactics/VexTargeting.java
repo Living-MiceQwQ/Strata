@@ -1,45 +1,62 @@
 package com.strata.tactics;
 
 import com.dwinovo.numen.api.entity.NumenPlayer;
+import com.strata.mixin.VexSwordPvpAccess;
 
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.player.Player;
+import vexbot.EffectiveSettings;
 
-import java.util.Comparator;
-import java.util.Optional;
+/** The candidates a Numen body admits to Vex's original target selection. */
+public final class VexTargeting {
 
-/** Bounded threat selection for the same-body tactical slice. */
-final class VexTargeting {
-
-    static final double SCAN_RADIUS = 12.0;
+    public static final double SCAN_RADIUS = 12.0;
+    private static final ThreadLocal<NumenPlayer> BODY = new ThreadLocal<>();
 
     private VexTargeting() {}
 
-    static Optional<LivingEntity> nearestThreat(NumenPlayer body) {
-        LivingEntity lastAttacker = body.getLastHurtByMob();
-        java.util.List<LivingEntity> threats = new java.util.ArrayList<>();
-        threats.addAll(body.level().getEntitiesOfClass(Monster.class,
-                        body.getBoundingBox().inflate(SCAN_RADIUS),
-                        mob -> mob.isAlive()
-                                && body.distanceTo(mob) <= SCAN_RADIUS
-                                && (mob == lastAttacker || mob.getTarget() == body)));
-        if (TacticalSettings.pvpEnabled()) {
-            threats.addAll(body.level().getEntitiesOfClass(ServerPlayer.class,
-                    body.getBoundingBox().inflate(SCAN_RADIUS),
-                    player -> isPvpThreat(body, player, lastAttacker)));
+    static LivingEntity select(NumenPlayer body, VexSwordPvpAccess controller) {
+        BODY.set(body);
+        try {
+            LivingEntity target = controller.strata$findTarget();
+            if (eligible(body, target)) {
+                return target;
+            }
+            String name = body.getScoreboardName();
+            return controller.strata$findAutoTarget(EffectiveSettings.of(name), name);
+        } finally {
+            BODY.remove();
         }
-        return threats.stream()
-                .min(Comparator.comparingDouble(body::distanceToSqr))
-                .map(entity -> entity);
     }
 
-    private static boolean isPvpThreat(NumenPlayer body, Player player, LivingEntity lastAttacker) {
-        if (!player.isAlive() || player.isSpectator() || player == body || body.isOwnedByPlayer(player.getUUID())) {
+    public static boolean selectingForNumen() {
+        return BODY.get() != null;
+    }
+
+    public static boolean permitsMob(Mob mob) {
+        NumenPlayer body = BODY.get();
+        if (body == null) {
+            return true;
+        }
+        EffectiveSettings settings = EffectiveSettings.of(body.getScoreboardName());
+        return eligible(body, mob) && (mob.getTarget() == body || body.getLastHurtByMob() == mob
+                || settings.autoTarget() && settings.targetMobs());
+    }
+
+    static boolean eligible(NumenPlayer body, LivingEntity target) {
+        return admits(body, target, false) && body.distanceTo(target) <= SCAN_RADIUS;
+    }
+
+    public static boolean admits(NumenPlayer body, LivingEntity target, boolean ordered) {
+        if (target == null || !target.isAlive() || target == body || target.level() != body.level()
+                || target.isSpectator()) {
             return false;
         }
-        // PvP is a duel response, never an unsolicited attack on a nearby player.
-        return player == lastAttacker || player.getLastHurtByMob() == body;
+        if (target instanceof ServerPlayer player) {
+            return TacticalSettings.pvpEnabled() && !body.isOwnedByPlayer(player.getUUID())
+                    && (ordered || player == body.getLastHurtByMob() || player.getLastHurtByMob() == body);
+        }
+        return true;
     }
 }

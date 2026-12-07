@@ -5,6 +5,14 @@ cd /d "%~dp0"
 set "PROJECT_DIR=%~dp0"
 set "NUMEN_ROOT=%~dp0..\minecraft-numen-audit"
 set "NUMEN_SERVER=%NUMEN_ROOT%\numen\fabric\runs\server"
+set "VEXBOT_VERSION="
+for /f "usebackq tokens=1,* delims==" %%A in ("%PROJECT_DIR%gradle.properties") do if "%%A"=="vexbot_version" set "VEXBOT_VERSION=%%B"
+if not defined VEXBOT_VERSION (
+    echo [Strata] Missing vexbot_version in gradle.properties.
+    pause
+    exit /b 1
+)
+set "VEXBOT_JAR=vexbot-%VEXBOT_VERSION%.jar"
 
 if not exist "%NUMEN_ROOT%\gradlew.bat" (
     echo [Strata] Missing the pinned Numen checkout at ..\minecraft-numen-audit
@@ -19,8 +27,18 @@ if not exist "%PROJECT_DIR%build\devlibs\strata-0.1.0-dev.jar" (
     exit /b 1
 )
 
-if not exist "%NUMEN_SERVER%\mods\vexbot-3.2.5+mc1.21.11.jar" (
-    echo [Strata] Missing VexBot in the pinned Numen test server.
+for %%F in ("%NUMEN_SERVER%\mods\vexbot-*.jar") do if exist "%%~fF" if /I not "%%~nxF"=="%VEXBOT_JAR%" (
+    echo [Strata] Move %%~nxF out of the test server mods directory before loading %VEXBOT_JAR%.
+    pause
+    exit /b 1
+)
+
+if not exist "%NUMEN_SERVER%\mods\%VEXBOT_JAR%" if exist "%PROJECT_DIR%.artifacts\vexbot\%VEXBOT_JAR%" (
+    copy /Y "%PROJECT_DIR%.artifacts\vexbot\%VEXBOT_JAR%" "%NUMEN_SERVER%\mods\%VEXBOT_JAR%" >nul
+)
+
+if not exist "%NUMEN_SERVER%\mods\%VEXBOT_JAR%" (
+    echo [Strata] Install the pinned %VEXBOT_JAR% in the test server mods directory.
     pause
     exit /b 1
 )
@@ -32,11 +50,11 @@ if errorlevel 1 (
     exit /b 1
 )
 
-copy /Y "%PROJECT_DIR%build\devlibs\strata-0.1.0-dev.jar" "%NUMEN_SERVER%\mods\strata-0.1.0-dev.jar" >nul
+copy /Y "%PROJECT_DIR%build\devlibs\strata-0.1.0-dev.jar" "%NUMEN_SERVER%\mods\strata-0.1.0-dev.jar" >nul || exit /b 1
 set "JAVA_TOOL_OPTIONS=-Dstrata.vex.tactics.enabled=true -Dstrata.vex.pvp.enabled=true"
 pushd "%NUMEN_ROOT%"
 echo [Strata] Starting the pinned Numen Fabric development server on 127.0.0.1:25590
-echo [Strata] Strata dev jar copied and Vex tactical modes enabled.
+echo [Strata] Strata dev jar copied. VexBot %VEXBOT_VERSION% and same-body tactics enabled.
 call gradlew.bat :numen:fabric:runServer --no-daemon --console=plain
 set "EXIT_CODE=%ERRORLEVEL%"
 popd

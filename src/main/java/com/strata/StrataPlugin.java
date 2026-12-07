@@ -4,6 +4,7 @@ import com.dwinovo.numen.api.CompanionEvent;
 import com.dwinovo.numen.api.NumenApi;
 import com.strata.api.StrataProbeApi;
 import com.strata.api.StrataSurvivalApi;
+import com.strata.api.StrataVexApi;
 import com.strata.command.StrataCommands;
 import com.strata.event.StrataEvents;
 import com.strata.probe.DigProbeTask;
@@ -13,6 +14,8 @@ import com.strata.probe.ProbeTaskRecord;
 import com.strata.probe.UseProbeTask;
 import com.strata.probe.UseProbeTaskRecord;
 import com.strata.survival.SurvivalPlans;
+import com.strata.tactics.VexOrderRecord;
+import com.strata.tactics.VexOrderTask;
 
 import net.fabricmc.loader.api.FabricLoader;
 
@@ -44,6 +47,7 @@ final class StrataPlugin {
         numen.taskRunner(ProbeTaskRecord.class, ProbeTask::new);
         numen.taskRunner(DigProbeTaskRecord.class, DigProbeTask::new);
         numen.taskRunner(UseProbeTaskRecord.class, UseProbeTask::new);
+        numen.taskRunner(VexOrderRecord.class, VexOrderTask::new);
 
         Path content = FabricLoader.getInstance().getModContainer(StrataMod.MOD_ID)
                 .flatMap(container -> container.findPath("numen"))
@@ -68,6 +72,10 @@ final class StrataPlugin {
                 StrataProbeApi.class);
         numen.api("survival", "Strata's survival vertical slice state: collect, craft, navigate, fight, retreat and recover after death.",
                 StrataSurvivalApi.class);
+        numen.api("vex", "VexBot execution on your own body. Use attack for combat, travel and follow for movement, "
+                + "patrol or wander for exploration, mine for an explicit region, upkeep for combat supplies, "
+                + "and skirmish for the original free-for-all behavior. "
+                + "Use Numen for tasks such as general crafting and construction.", StrataVexApi.class);
 
         // A mailbox event type, so Strata can report its own facts to the brain later.
         numen.registerEventType("strata_probe", false);

@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 ENGAGE_RE = re.compile(r"\[strata-vex\] engaging target=")
-RELEASE_RE = re.compile(r"\[strata-vex\] combat released body state=SUCCESS")
+RELEASE_RE = re.compile(r"\[strata-vex\] combat released body (?:state=SUCCESS|reason=PREEMPTED)")
 DISPATCH_RE = re.compile(r"\[strata\] command probe dispatched .*distance=200")
 STOP_RE = re.compile(r"\[strata\] command stop issued .* task=\S+")
 FINISH_STOP_RE = re.compile(r"\[strata\] task_finished id=\S+ task=strata\.probe\.walk status=stopped")
@@ -62,13 +62,15 @@ def main() -> int:
     check("twenty load bodies share the scheduler", load_spawns >= 20, f"spawned={load_spawns}")
     check("twenty load bodies are removed cleanly", load_removes >= 20, f"removed={load_removes}")
 
-    port_source = (ROOT / "src/main/java/com/strata/tactics/VexCombatTask.java").read_text(encoding="utf-8")
+    port_source = (ROOT / "src/main/java/com/strata/tactics/VexBodyControl.java").read_text(encoding="utf-8")
+    driver_source = (ROOT / "src/main/java/com/strata/tactics/VexDriver.java").read_text(encoding="utf-8")
     chain_source = (ROOT / "src/main/java/com/strata/tactics/VexCombatChain.java").read_text(encoding="utf-8")
     settings_source = (ROOT / "src/main/java/com/strata/tactics/TacticalSettings.java").read_text(encoding="utf-8")
     mod_source = (ROOT / "src/main/java/com/strata/StrataMod.java").read_text(encoding="utf-8")
-    check("combat actions use BodyPort", "BodyPort" in port_source and "BodyPorts.of" in chain_source)
-    check("the Vex backend has no BotPlayer body reference", "BotPlayer" not in port_source + chain_source)
-    check("the Vex backend is opt-in", 'System.getProperty(ENABLED_PROPERTY, "false")' in settings_source)
+    check("combat inputs use the Numen BodyPort", "port.move" in port_source and "BodyPorts.of" in driver_source)
+    check("the native controller receives a Numen body", "new SwordPvpController(body," in driver_source
+          and "new VexDriver(body)" in chain_source)
+    check("the Vex backend is enabled by default", 'System.getProperty(ENABLED_PROPERTY, "true")' in settings_source)
     check("the Vex chain has one Numen registration point", mod_source.count("BrainChains.register(29, VexCombatChain::new)") == 1)
 
     failed = [name for name, ok, _detail in checks if not ok]

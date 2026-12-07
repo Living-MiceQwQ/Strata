@@ -1,5 +1,5 @@
 -- The first Strata survival slice: gather, craft, travel, fight and retreat.
--- The module composes Numen's native atoms. It never drives a second body.
+-- Numen's task slot runs both world tasks and Vex combat on the same body.
 local M = {}
 
 local function option(opts, name, fallback)
@@ -65,7 +65,7 @@ function M.run(opts)
   end
 
   strata.survival.mark("combat")
-  local fights = numen.fight.clear(fight_radius)
+  local fights = strata.vex.clear(fight_radius)
   strata.survival.mark("complete")
   return {dug = dug, crafted = crafted, fights = fights, retreat = retreated}
 end

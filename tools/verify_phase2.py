@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env python3
-"""Phase 2 acceptance on a real server (replaces Fabric GameTest, see docs/progress/phase-2.md).
+"""Verify body control, cancellation and permission checks on a Fabric server.
 
 Drives a running Numen dev server through the owner bot and RCON, and checks the body
 port's stop semantics and permission refusals from the server log:

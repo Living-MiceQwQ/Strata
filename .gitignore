@@ -1,5 +1,12 @@
 .gradle/
 build/
+/dist/
+/logs/
+/config/
+/mods/
+/world/
+/.env
+/.env.*
 runs/
 .numen-maven/
 .numen-maven-*/

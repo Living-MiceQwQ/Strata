@@ -1,7 +1,9 @@
 package com.strata.command;
 
 import com.dwinovo.numen.api.entity.NumenPlayer;
+import com.dwinovo.numen.api.platform.Services;
 import com.dwinovo.numen.api.task.TaskRecord;
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.strata.StrataMod;
 import com.strata.body.BodyFacts;
@@ -18,7 +20,10 @@ import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import vexbot.SettingsPersistence;
+import vexbot.team.TeamManager;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -46,7 +51,15 @@ public final class StrataCommands {
                 .then(Commands.literal("release")
                         .executes(context -> release(context.getSource())))
                 .then(Commands.literal("facts")
-                        .executes(context -> facts(context.getSource())));
+                        .executes(context -> facts(context.getSource())))
+                .then(Commands.literal("vex")
+                        .requires(source -> Services.permissions().isGameMaster(source))
+                        .then(Commands.literal("team")
+                                .then(Commands.literal("leave").executes(context -> team(context.getSource(), null)))
+                                .then(Commands.argument("name", StringArgumentType.word())
+                                        .suggests((context, builder) -> net.minecraft.commands.SharedSuggestionProvider
+                                                .suggest(TeamManager.teamNames(), builder))
+                                        .executes(context -> team(context.getSource(), StringArgumentType.getString(context, "name"))))));
     }
 
     private static Optional<NumenPlayer> body(CommandSourceStack source) {
@@ -56,6 +69,29 @@ public final class StrataCommands {
         } catch (Exception e) {
             return Optional.empty();
         }
+    }
+
+    private static int team(CommandSourceStack source, String name) {
+        Optional<NumenPlayer> found = body(source);
+        if (found.isEmpty()) {
+            source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
+            return 0;
+        }
+        TeamManager.BotTeam team = name == null ? null : TeamManager.get(name);
+        if (name != null && team == null) {
+            source.sendFailure(Component.literal("[strata] no VexBot team named " + name));
+            return 0;
+        }
+        String companion = found.get().getScoreboardName();
+        if (team == null) {
+            TeamManager.removeBotFromAllTeams(companion);
+        } else {
+            TeamManager.addBotsToTeam(team.getName(), List.of(companion));
+        }
+        SettingsPersistence.save(source.getServer());
+        source.sendSuccess(() -> Component.literal(team == null ? "[strata] left VexBot teams"
+                : "[strata] joined VexBot team " + team.getName()), false);
+        return 1;
     }
 
     private static int probe(CommandSourceStack source, int distance) {

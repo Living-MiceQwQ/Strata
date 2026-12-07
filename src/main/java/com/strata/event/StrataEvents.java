@@ -6,6 +6,8 @@ import com.strata.StrataMod;
 import com.strata.body.NumenBodies;
 import com.strata.probe.ProbeTaskRecord;
 import com.strata.survival.SurvivalPlans;
+import com.strata.tactics.VexDriver;
+import com.strata.tactics.VexOrderTask;
 import com.strata.task.StrataTasks;
 
 import net.minecraft.core.BlockPos;
@@ -48,6 +50,8 @@ public final class StrataEvents {
     }
 
     public static void onRemove(NumenPlayer body) {
+        VexOrderTask.releaseBody(body);
+        VexDriver.releaseBody(body);
         NumenBodies.forget(body);
         StrataTasks.clear(body.getUUID());
         StrataMod.LOG.info("[strata] companion_remove name={} uuid={}", body.getName().getString(), body.getUUID());
@@ -56,6 +60,8 @@ public final class StrataEvents {
     public static void onDeath(NumenPlayer body) {
         // A death event can arrive before REMOVE. Clear the Strata-side task slot here so
         // an operator cannot later cancel a task whose body has already died.
+        VexOrderTask.releaseBody(body);
+        VexDriver.releaseBody(body);
         StrataTasks.clear(body.getUUID());
         SurvivalPlans.Snapshot recovery = SurvivalPlans.onDeath(body);
         StrataMod.LOG.info("[strata] companion_death name={} uuid={} survivalStage={} deaths={} lastDeath={}",
