@@ -14,7 +14,7 @@ Windows 使用 `gradlew.bat build`。构建产物位于 `build/libs/`。`strata-
 | Numen 运行时 | `numen-fabric-1.21.11-0.1.5.jar` · [上游发布](https://github.com/Dwinovo/minecraft-numen/releases/tag/v0.1.5-1.21.11-beta) |
 | VexBot | `maven.modrinth:vexbot:k9luRQEr` · [Modrinth 发布记录](https://api.modrinth.com/v2/version/k9luRQEr) |
 
-Numen API 默认从上游公开 Maven 仓库解析。已有本地 Maven 缓存的开发者可用 `-Pnumen_maven_url=<仓库绝对路径>` 覆盖。版本锁定由 `gradle.properties` 维护。
+Numen API 和 Strata 适配层用到的 Numen Fabric 构件默认从上游公开 Maven 仓库解析。已有本地 Maven 缓存的开发者可用 `-Pnumen_maven_url=<仓库绝对路径>` 覆盖。版本锁定由 `gradle.properties` 维护。
 
 `gradlew test` 运行 JVM 单测。使用 `tools/verify_phase3.py --log <服务端日志>` 可检查 Fabric、VexBot、同体战斗启动和任务交还。仓库中的 `start-strata-test.bat` 用于带同级 `minecraft-numen-audit` 源码检出的 Windows 开发环境。
 

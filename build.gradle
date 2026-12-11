@@ -69,11 +69,11 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
     modImplementation("maven.modrinth:vexbot:${project.vexbot_release_id}") { transitive = false }
 
-    // Numen public API: the slim common jar uses official Mojang names, so it is a plain
-    // compileOnly dependency (the official third-party sample does the same). The POM
-    // carries the pure-JVM Numen modules (ai, script, agent, permission, ui, lua, mcp).
-    // Strata never compiles against Numen internals.
-    compileOnly "com.dwinovo.numen:numen-api-common-${project.minecraft_version}:${project.numen_version}:api"
+    // The common jar uses official Mojang names. Strata's event adapters also use the
+    // companion inbox classes omitted from the slim API jar. Numen supplies them at runtime.
+    compileOnly "com.dwinovo.numen:numen-api-common-${project.minecraft_version}:${project.numen_version}"
+    // Item pickup and attack positioning reuse the pinned Numen navigation internals.
+    modCompileOnly("com.dwinovo.numen:numen-fabric-${project.minecraft_version}:${project.numen_version}") { transitive = false }
 
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'

@@ -1,6 +1,28 @@
 # 叠层 / Strata
 
-Strata 是 Minecraft Java Edition 的自主 Agent 模组。Numen 提供模型、记忆和任务调度，VexBot 负责战斗、移动和补给。两者在同一具同伴身体上执行，由 Numen 按游戏刻分配控制权。 [能力归属](docs/adr/0003-vexbot-tactical-backend.md)
+Strata 是 Minecraft Java Edition 的自主 Agent 模组。Numen 管理模型、任务、寻路和生存工作，VexBot 补充战斗、局部撤离和闲时维护。两者在同一具同伴身体上执行，由 Numen 按游戏刻分配控制权。 [能力归属](docs/adr/0003-vexbot-tactical-backend.md)
+
+## 0.2.0 相比 0.1.0 的更新
+
+- **战斗与撤离**。主动攻击和自动自卫对同一目标共用战斗状态。敌怪锁定同伴后，近战威胁距离为 5 格，远程为 10 格。缺少可用盾牌和弓弩时，受 5 格外、10 格内的远程敌怪威胁会撤离。已锁定同伴的末影人进入威胁判断时不限距离，对其使用近战。Numen 的 `FleeChain` 负责自动撤离，入水时优先找低岸，VexBot 可在撤离途中开始治疗或吃完手上那一口。
+- **危险反射**。依据引信、弹道和盾牌生效时间处理爆炸与弹射物，能及时击中时反弹恶魂火球。新增火焰与熔岩自救，按环境和随身物资尝试脱离危险与灭火。封顶水域会沿可游路线寻找换气处。
+- **行军与施工**。斜向移动和坠落用完整碰撞箱计算碰撞与落点，计入向上的尖滴水石造成的额外摔伤。快速下落时可在空中微调入水，必要时使用落地缓冲。浅水中可以行军到站，落地后从实际位置恢复寻路。清障会切换随身的合适工具，并在缺少工具时报告。寻路检查可能触发浮空重力方块或使脚下的倒挂尖滴水石坠落的操作。
+- **生存与补给**。空闲和行军期间可以自动进食，装备损坏后按原槽位换上合用备品。生存储备提醒检查水桶、工具与装备耐久、空余格子，以及普通食物的储备分数。普通食物的下限为 150 FRP，按每件的饱食度加上 0.7 倍饱和度计算。不同材质的镐合计需要 500 点剩余耐久。
+- **任务与模型**。等待在后台计时，到点回报排入普通队列。模型上下文精简重复的旧诊断、饥饿和换气倒计时，紧急自救由游戏内反射处理。生存物资提醒合并为最新一份，生成时的兼容性探针改为显式开启。
+- **Lua 作业入口**。定点行军和探索使用 Numen，主动攻击、玩家护卫和指定距离撤离通过 Strata 派发。合并合成与采掘入口，支持按成品选择工作台与配方、指定配方合成、按数量挖掘及拾取本次掉落物。
+
+### 从 0.1.0 升级
+
+在 `mods/` 中用 `strata-0.2.0.jar` 替换旧版 Strata。手写 Lua 脚本可按下表更新。 [版本差异](https://github.com/Living-MiceQwQ/Strata/compare/v0.1.0...v0.2.0)
+
+| 旧调用 | 0.2.0 调用 |
+| --- | --- |
+| `strata.vex.travel`、`strata.vex.explore` | `numen.move.walk`、`numen.move.explore` |
+| `numen.fight.attack`、`numen.move.follow`、`numen.move.away` | `strata.vex.attack`、`strata.vex.follow`、`strata.vex.retreat` |
+| `strata.vex.mine`、`strata.vex.harvest`、`numen.work.dig`、`numen.work.mine` | `strata.work.dig`，用 `collect = true` 拾取掉落物 |
+| `numen.inv.craft` | `numen.inv.make({recipe = "minecraft:bread", count = 1})` |
+| `strata.vex.clear` | 扫描目标后逐个调用 `strata.vex.attack` |
+| `strata.vex.status()` | 游戏内管理命令 `/numen strata vex status` |
 
 ## 安装
 
@@ -23,19 +45,23 @@ Numen 的 Fabric JAR 已包含 Numen API。使用 Numen 设置面板的玩家需
 
 Vex 执行默认开启。专用服务器可用 JVM 参数 `-Dstrata.vex.pvp.enabled=true` 启用 PvP。攻击和世界交互由 Numen 的权限规则裁决。
 
-同伴会躲避即将引爆的苦力怕和已点燃的 TNT。在能及时举盾时格挡，脱险后继续原任务。隔墙目标若迟迟无法接近，也没有造成新伤害，同伴会退出自动战斗。
+隔墙目标若持续不可见、无法接近，也未造成新的伤害，同伴会退出自动战斗。
 
-模型通过 `strata.vex` 下达战斗、移动、挖掘和补给指令。坐标行军、玩家跟随、近距离撤退和整块区域开采使用 VexBot。精确站位可用 `strata.vex.travel(位置, 0)`，需要指定资源簇并拾取这次挖出的物资时用 `strata.vex.harvest(资源簇)`。这些特殊动作由统一入口调度，Numen 仍提供合成、建造和容器操作。自动自卫继续支持 Numen 兜底。
+定点行军和定向探索使用 `numen.move.walk` 与 `numen.move.explore`。指定方块、区域或资源簇用 `strata.work.dig`，可选 `count` 限量和 `collect = true` 拾取本次掉落物。VexBot 在战斗和空闲时按条件补给、治疗和维护装备。
 
-手写 Lua 脚本中的旧 `numen.fight` 入口请改用 `strata.vex.attack` 或 `strata.vex.clear`。旧的 `walk`、`follow`、`away`、`explore`、`dig` 和 `work.mine` 分别对应 `strata.vex.travel`、`strata.vex.follow`、`strata.vex.retreat`、`strata.vex.explore`、`strata.vex.mine` 和 `strata.vex.harvest`。跟随主人可写作 `strata.vex.follow('owner', 30)`，逐格挖掘时可把目标方块放在同一张列表里交给 `strata.vex.mine`。
+主动攻击指定目标用 `strata.vex.attack`，附近敌怪由自动自卫处理。跟随用 `strata.vex.follow('owner', 30)`，默认持续 60 秒，支持玩家阵型和鞘翅护卫。指定距离撤离用 `strata.vex.retreat`。
 
-管理员可以用以下 Lua 命令验证当前同伴。行军坐标请换成相应存档中的可达位置。
+`numen.inv.make("minecraft:bread", 12)` 按成品选配方，并在需要时打开工作台。`numen.inv.make({recipe = "minecraft:bread", count = 12})` 在当前合成格执行指定配方并返回合成回执。
+
+管理员可以用以下命令验证当前同伴。行军坐标请换成相应存档中的可达位置。
 
 ```text
-/numen drive Strata return strata.vex.status()
-/numen drive Strata return strata.vex.travel({x = 120, y = 64, z = -35})
-/numen drive Strata return strata.vex.clear(12)
+/numen strata vex status
+/numen drive Strata return numen.move.walk({x = 120, y = 64, z = -35})
+/numen drive Strata return strata.vex.follow('owner', 5)
 ```
+
+启用 PvP 后，管理员可用 `/numen strata vex skirmish <秒数>` 让自己的同伴进行限时自由对战。可选的开荒流程通过 JVM 参数 `-Dstrata.survival.enabled=true` 启用，提供 `strata.survival.run` 和管理员命令 `/numen strata survival status`。
 
 ## 构建与开发
 

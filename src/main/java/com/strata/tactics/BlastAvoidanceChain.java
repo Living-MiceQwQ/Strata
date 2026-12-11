@@ -11,16 +11,12 @@ import com.strata.mixin.CreeperBlastAccess;
 import com.strata.mixin.TntBlastAccess;
 import com.strata.mixin.VexHealingAccess;
 import com.strata.mixin.VexSwordPvpAccess;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.item.component.BlocksAttacks;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -34,11 +30,12 @@ import java.util.Set;
 import java.util.UUID;
 
 import static com.strata.tactics.BlastEscape.Blast;
+import static com.strata.tactics.ShieldGuard.BLOCK_ORDER_MARGIN;
+import static com.strata.tactics.ShieldGuard.canBlockInTime;
 
 /** Owns the body only while an active fuse requires blocking or an escape. */
 public final class BlastAvoidanceChain implements Task, Reflex {
     public static final String ID = "strata_blast_avoidance";
-    static final int BLOCK_ORDER_MARGIN = 1;
     private static final int BLAST_MOTION_PREVIEW = 4;
     private static final double SPRINT_BLOCKS_PER_TICK = 0.28;
     private static final double WALK_BLOCKS_PER_TICK = 0.21;
@@ -63,7 +60,7 @@ public final class BlastAvoidanceChain implements Task, Reflex {
         if (threats.isEmpty()) {
             return false;
         }
-        Shield shield = shieldInHand(body);
+        ShieldGuard shield = ShieldGuard.inHand(body);
         return mode == Mode.ESCAPE || shield == null
                 || nextBlast(body.position()).ticks() <= shield.delay() + BLOCK_ORDER_MARGIN;
     }
@@ -74,7 +71,7 @@ public final class BlastAvoidanceChain implements Task, Reflex {
         tracked.clear();
         threats.forEach(blast -> tracked.add(blast.id()));
 
-        Shield shield = shieldInHand(body);
+        ShieldGuard shield = ShieldGuard.inHand(body);
         if (shield != null && (mode == Mode.BLOCK || next.threatens(body.position()))
                 && next.ticks() <= shield.delay() + BLOCK_ORDER_MARGIN
                 && canBlockInTime(next.ticks(), shield.remaining(body)) && block(body, shield, next)) {
@@ -85,10 +82,6 @@ public final class BlastAvoidanceChain implements Task, Reflex {
             escape(body);
         }
         return TaskState.RUNNING;
-    }
-
-    static boolean canBlockInTime(int ticks, int remainingDelay) {
-        return remainingDelay == 0 || ticks >= remainingDelay + BLOCK_ORDER_MARGIN;
     }
 
     private Blast nextBlast(Vec3 position) {
@@ -147,7 +140,7 @@ public final class BlastAvoidanceChain implements Task, Reflex {
                 ClipContext.Fluid.NONE, entity)).getLocation();
     }
 
-    private boolean block(NumenPlayer body, Shield shield, Blast blast) {
+    private boolean block(NumenPlayer body, ShieldGuard shield, Blast blast) {
         if (movement != null) {
             movement.stop();
             movement = null;
@@ -155,11 +148,7 @@ public final class BlastAvoidanceChain implements Task, Reflex {
         }
         BodyPorts.of(body).move(MoveIntent.IDLE);
         faceBlast(body, blast);
-        if (!shield.using(body)) {
-            body.stopUsingItem();
-            body.gameMode.useItem(body, body.level(), body.getItemInHand(shield.hand()), shield.hand());
-        }
-        if (shield.using(body)) {
+        if (shield.raise(body)) {
             raisedShield = shield.hand();
             return true;
         }
@@ -216,10 +205,7 @@ public final class BlastAvoidanceChain implements Task, Reflex {
     }
 
     private void releaseShield(NumenPlayer body) {
-        if (raisedShield != null && body.isUsingItem() && body.getUsedItemHand() == raisedShield
-                && body.getUseItem().is(Items.SHIELD)) {
-            body.stopUsingItem();
-        }
+        ShieldGuard.release(body, raisedShield);
         raisedShield = null;
     }
 
@@ -238,31 +224,6 @@ public final class BlastAvoidanceChain implements Task, Reflex {
         heading = null;
         tracked.clear();
         threats = List.of();
-    }
-
-    private static Shield shieldInHand(NumenPlayer body) {
-        if (!TacticalSettings.shieldEnabled()) {
-            return null;
-        }
-        Shield offhand = shieldInHand(body, InteractionHand.OFF_HAND);
-        return offhand != null ? offhand : shieldInHand(body, InteractionHand.MAIN_HAND);
-    }
-
-    private static Shield shieldInHand(NumenPlayer body, InteractionHand hand) {
-        ItemStack stack = body.getItemInHand(hand);
-        BlocksAttacks blocks = stack.get(DataComponents.BLOCKS_ATTACKS);
-        return stack.is(Items.SHIELD) && blocks != null && !body.getCooldowns().isOnCooldown(stack)
-                ? new Shield(hand, blocks.blockDelayTicks()) : null;
-    }
-
-    private record Shield(InteractionHand hand, int delay) {
-        boolean using(NumenPlayer body) {
-            return body.isUsingItem() && body.getUsedItemHand() == hand && body.getUseItem().is(Items.SHIELD);
-        }
-
-        int remaining(NumenPlayer body) {
-            return using(body) ? Math.max(0, delay - body.getTicksUsingItem()) : delay;
-        }
     }
 
     @Override

@@ -7,13 +7,12 @@ import com.strata.body.BodyPorts;
 import com.strata.mixin.VexSwordPvpAccess;
 import net.minecraft.world.entity.LivingEntity;
 import vexbot.bot.ai.SwordPvpController;
-import vexbot.march.TeamMine;
-import vexbot.wander.WanderAreas;
 
 /** Runs one Vex controller and its action pack while the calling Numen task owns the body. */
 public final class VexDriver {
 
     private final NumenPlayer body;
+    private final boolean standby;
     private SwordPvpController controller;
     private VexBodyControl control;
     private boolean stopping;
@@ -23,7 +22,12 @@ public final class VexDriver {
     }
 
     public VexDriver(NumenPlayer body) {
+        this(body, false);
+    }
+
+    VexDriver(NumenPlayer body, boolean standby) {
         this.body = body;
+        this.standby = standby;
     }
 
     LivingEntity selectThreat() {
@@ -35,28 +39,23 @@ public final class VexDriver {
     }
 
     public BodyAction tickOrders(Runnable beforeTick) {
-        return run(null, true, null, null, () -> {
+        return run(null, true, () -> {
             beforeTick.run();
             controller().tick();
         });
     }
 
     public BodyAction run(LivingEntity target, Runnable action) {
-        return run(target, false, null, null, action);
+        return run(target, false, action);
     }
 
-    public BodyAction run(TeamMine.Job mining, WanderAreas.Area area, Runnable action) {
-        return run(null, false, mining, area, action);
-    }
-
-    private BodyAction run(LivingEntity target, boolean orders, TeamMine.Job mining, WanderAreas.Area area,
-                           Runnable action) {
+    private BodyAction run(LivingEntity target, boolean orders, Runnable action) {
         if (control == null) {
             control = new VexBodyControl(body, BodyPorts.of(body));
         }
         ownership(body).driver = this;
         try {
-            control.run(target, orders, mining, area, () -> {
+            control.run(target, orders, () -> {
                 if (target == null || control.allowAttack(target)) {
                     action.run();
                 }
@@ -72,6 +71,17 @@ public final class VexDriver {
         }
     }
 
+    void healDuringRetreat(LivingEntity target) {
+        if (control == null) {
+            control = new VexBodyControl(body, BodyPorts.of(body));
+        }
+        try {
+            control.runHands(target, () -> nativeActions().strata$healing().tick(true, target, false));
+        } catch (RuntimeException failure) {
+            StrataMod.LOG.error("[strata-vex] retreat healing failed for {}", body.getScoreboardName(), failure);
+        }
+    }
+
     public VexSwordPvpAccess nativeActions() {
         return (VexSwordPvpAccess) controller();
     }
@@ -81,6 +91,18 @@ public final class VexDriver {
             controller = new SwordPvpController(body, body.level().getServer());
         }
         return controller;
+    }
+
+    void retire() {
+        try {
+            if (control != null && controller != null) {
+                control.runHands(null, controller::shutdown);
+            }
+        } catch (RuntimeException failure) {
+            StrataMod.LOG.error("[strata-vex] native cleanup failed for {}", body.getScoreboardName(), failure);
+        } finally {
+            discard();
+        }
     }
 
     public void stop() {
@@ -99,13 +121,17 @@ public final class VexDriver {
         } catch (RuntimeException failure) {
             StrataMod.LOG.error("[strata-vex] native cleanup failed for {}", body.getScoreboardName(), failure);
         } finally {
-            if (ownership(body).driver == this) {
-                ownership(body).driver = null;
-            }
-            control = null;
-            controller = null;
-            stopping = false;
+            discard();
         }
+    }
+
+    private void discard() {
+        if (ownership(body).driver == this) {
+            ownership(body).driver = null;
+        }
+        control = null;
+        controller = null;
+        stopping = false;
     }
 
     public static void releaseBody(NumenPlayer body) {
@@ -113,6 +139,11 @@ public final class VexDriver {
         if (driver != null) {
             driver.stop();
         }
+    }
+
+    public static boolean isStandbyOwner(NumenPlayer body) {
+        VexDriver driver = ownership(body).driver;
+        return driver != null && driver.standby;
     }
 
     private static Ownership ownership(NumenPlayer body) {

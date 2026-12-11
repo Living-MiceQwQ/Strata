@@ -6,6 +6,8 @@ import com.strata.StrataMod;
 import com.strata.body.NumenBodies;
 import com.strata.probe.ProbeTaskRecord;
 import com.strata.survival.SurvivalPlans;
+import com.strata.survival.SurvivalStage;
+import com.strata.tactics.CombatEngagement;
 import com.strata.tactics.VexDriver;
 import com.strata.tactics.VexOrderTask;
 import com.strata.task.StrataTasks;
@@ -26,17 +28,17 @@ public final class StrataEvents {
 
     public static void onSpawn(NumenPlayer body) {
         NumenBodies.remember(body);
-        SurvivalPlans.Snapshot recovery = SurvivalPlans.onSpawn(body);
+        SurvivalPlans.Snapshot recovery = SurvivalPlans.enabled() ? SurvivalPlans.onSpawn(body) : null;
         StrataMod.LOG.info("[strata] companion_spawn name={} uuid={} owner={} at={}",
                 body.getName().getString(), body.getUUID(), body.ownerName(), body.blockPosition().toShortString());
-        if (recovery.recovering()) {
+        if (recovery != null && recovery.recovering()) {
             StrataMod.LOG.info("[strata-survival] death recovery resumed uuid={} deaths={} lastDeath={}",
                     body.getUUID(), recovery.deaths(), recovery.lastDeath());
         }
 
-        boolean probeEnabled = Boolean.parseBoolean(System.getProperty("strata.spawn-probe.enabled", "true"));
-        boolean survivalActive = recovery.stage() != com.strata.survival.SurvivalStage.IDLE
-                && recovery.stage() != com.strata.survival.SurvivalStage.COMPLETE;
+        boolean probeEnabled = Boolean.getBoolean("strata.spawn-probe.enabled");
+        boolean survivalActive = recovery != null && recovery.stage() != SurvivalStage.IDLE
+                && recovery.stage() != SurvivalStage.COMPLETE;
         if (probeEnabled && !survivalActive) {
             // One small walk per fresh body. A survival plan owns its first task chain,
             // so the compatibility probe must not move that body behind its back.
@@ -51,6 +53,7 @@ public final class StrataEvents {
 
     public static void onRemove(NumenPlayer body) {
         VexOrderTask.releaseBody(body);
+        CombatEngagement.of(body).release();
         VexDriver.releaseBody(body);
         NumenBodies.forget(body);
         StrataTasks.clear(body.getUUID());
@@ -61,11 +64,16 @@ public final class StrataEvents {
         // A death event can arrive before REMOVE. Clear the Strata-side task slot here so
         // an operator cannot later cancel a task whose body has already died.
         VexOrderTask.releaseBody(body);
+        CombatEngagement.of(body).release();
         VexDriver.releaseBody(body);
         StrataTasks.clear(body.getUUID());
-        SurvivalPlans.Snapshot recovery = SurvivalPlans.onDeath(body);
-        StrataMod.LOG.info("[strata] companion_death name={} uuid={} survivalStage={} deaths={} lastDeath={}",
-                body.getName().getString(), body.getUUID(), recovery.stage(), recovery.deaths(), recovery.lastDeath());
+        if (SurvivalPlans.enabled()) {
+            SurvivalPlans.Snapshot recovery = SurvivalPlans.onDeath(body);
+            StrataMod.LOG.info("[strata] companion_death name={} uuid={} survivalStage={} deaths={} lastDeath={}",
+                    body.getName().getString(), body.getUUID(), recovery.stage(), recovery.deaths(), recovery.lastDeath());
+        } else {
+            StrataMod.LOG.info("[strata] companion_death name={} uuid={}", body.getName().getString(), body.getUUID());
+        }
     }
 
     public static void onTaskFinished(CompanionEvent.TaskFinished finished) {

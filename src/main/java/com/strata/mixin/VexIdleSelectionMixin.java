@@ -3,6 +3,7 @@ package com.strata.mixin;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.task.Task;
 import com.dwinovo.numen.api.task.TaskSelector;
+import com.strata.survival.IdleEatingTask;
 import com.strata.tactics.TacticalSettings;
 import com.strata.tactics.VexIdleTask;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,7 +19,17 @@ abstract class VexIdleSelectionMixin {
     @Inject(method = "select", at = @At("RETURN"), cancellable = true)
     private static void strata$vexIdle(List<Task> reflexes, Task sync, Task current, List<Task> idle,
                                        NumenPlayer body, CallbackInfoReturnable<Task> callback) {
-        if (callback.getReturnValue() != null || sync != null || current != null || !TacticalSettings.enabled()) {
+        Task selected = callback.getReturnValue();
+        if (sync != null || current != null || !TacticalSettings.enabled()
+                || (selected != null && (idle == null || !idle.contains(selected)))) {
+            return;
+        }
+        IdleEatingTask eating = IdleEatingTask.forBody(body);
+        if (eating.canRun(body)) {
+            callback.setReturnValue(eating);
+            return;
+        }
+        if (selected != null) {
             return;
         }
         VexIdleTask standby = VexIdleTask.forBody(body);

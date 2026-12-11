@@ -40,9 +40,9 @@ class BlastEscapeTest {
 
     @Test
     void shieldNeedsItsWindupPlusAnEntityTick() {
-        assertFalse(BlastAvoidanceChain.canBlockInTime(5, 5));
-        assertTrue(BlastAvoidanceChain.canBlockInTime(6, 5));
-        assertTrue(BlastAvoidanceChain.canBlockInTime(1, 0));
+        assertFalse(ShieldGuard.canBlockInTime(5, 5));
+        assertTrue(ShieldGuard.canBlockInTime(6, 5));
+        assertTrue(ShieldGuard.canBlockInTime(1, 0));
     }
 
     private static BlastEscape.Blast blast(double x, double radius, int ticks) {

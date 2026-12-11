@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class NumenModelPromptMixin {
     @Inject(method = "description", at = @At("RETURN"), cancellable = true)
     private void strata$combatExample(CallbackInfoReturnable<String> callback) {
-        callback.setReturnValue(NativeLuaEntries.updateReferences(callback.getReturnValue()));
+        callback.setReturnValue(NativeLuaEntries.updateModelReferences(callback.getReturnValue()));
     }
 }

@@ -34,25 +34,20 @@ public final class SurvivalPlans {
 
     private SurvivalPlans() {}
 
+    public static boolean enabled() {
+        return Boolean.getBoolean("strata.survival.enabled");
+    }
+
     public static synchronized void configure(Path configDir) {
         store = configDir.resolve("strata-survival.properties");
         load();
     }
 
-    public static Snapshot start(NumenPlayer body) {
-        Mutable plan = PLANS.computeIfAbsent(body.getUUID(), ignored -> new Mutable());
-        plan.stage = SurvivalStage.COLLECT;
-        plan.recovering = false;
-        save();
-        return snapshot(body.getUUID(), plan);
-    }
-
-    public static Snapshot mark(NumenPlayer body, SurvivalStage stage) {
+    public static void mark(NumenPlayer body, SurvivalStage stage) {
         Mutable plan = PLANS.computeIfAbsent(body.getUUID(), ignored -> new Mutable());
         plan.stage = stage;
         plan.recovering = false;
         save();
-        return snapshot(body.getUUID(), plan);
     }
 
     public static Snapshot onDeath(NumenPlayer body) {

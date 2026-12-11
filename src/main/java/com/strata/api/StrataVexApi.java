@@ -16,9 +16,7 @@ import com.strata.tactics.VexOrderRecord;
 import com.strata.tactics.VexOrderTask.Outcome;
 import com.strata.tactics.VexTargeting;
 import com.strata.task.StrataTasks;
-import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
-import vexbot.team.TeamManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,14 +32,6 @@ public final class StrataVexApi {
         return List.copyOf(functions);
     }
 
-    public record Status(boolean enabled, boolean pvp, String team) {}
-
-    @Fn("Check combat availability, PvP settings and team membership.")
-    public static Status status(ServerCall call) {
-        TeamManager.BotTeam team = TeamManager.getTeamForBot(call.her().getScoreboardName());
-        return new Status(TacticalSettings.enabled(), TacticalSettings.pvpEnabled(), team == null ? "" : team.getName());
-    }
-
     public record Attack(@Doc("A living entity from numen.scan.entities.") EntityRef target) {}
 
     @Fn("Fight a living entity.")
@@ -54,64 +44,6 @@ public final class StrataVexApi {
             throw new ApiError(ErrorKind.DENIED, "This target cannot be attacked", null);
         }
         return order(call, new VexOrder.Attack(target.getUUID(), target.getName().getString()), 2_400);
-    }
-
-    public record Patrol(@Doc("Name of a saved route.") String route,
-                         @Doc("Maximum active seconds of patrol.") int seconds) {}
-
-    @Fn("Patrol a saved route.")
-    @Example("strata.vex.patrol('base-perimeter', 60)")
-    public static Job<Outcome> patrol(ServerCall call, Patrol args) {
-        int duration = ticks(args.seconds());
-        return order(call, new VexOrder.Patrol(args.route(), duration), duration + 20);
-    }
-
-    public record Wander(@Doc("Exploration radius in blocks around where the agent begins.") int radius,
-                         @Doc("Active seconds of exploration.") int seconds) {}
-
-    @Fn("Explore the area around your current position.")
-    @Example("strata.vex.wander(24, 30)")
-    public static Job<Outcome> wander(ServerCall call, Wander args) {
-        if (args.radius() < 1 || args.radius() > 128) {
-            throw badArgument("radius must be between 1 and 128 blocks");
-        }
-        int duration = ticks(args.seconds());
-        return order(call, new VexOrder.Wander(args.radius(), duration), duration + 20);
-    }
-
-    public record Upkeep(@Doc("Active seconds for upkeep.") int seconds) {}
-
-    @Fn("Heal, mend gear, pick up loot and replenish supplies.")
-    @Example("strata.vex.upkeep(30)")
-    public static Job<Outcome> upkeep(ServerCall call, Upkeep args) {
-        int duration = ticks(args.seconds());
-        return order(call, new VexOrder.Upkeep(duration), duration + 20);
-    }
-
-    public record Skirmish(@Doc("Active seconds in free-for-all mode.") int seconds) {}
-
-    @Fn("Loot and fight in free-for-all mode. Requires PvP.")
-    @Example("strata.vex.skirmish(20)")
-    public static Job<Outcome> skirmish(ServerCall call, Skirmish args) {
-        if (!TacticalSettings.pvpEnabled()) {
-            throw new ApiError(ErrorKind.DENIED, "Vex PvP is disabled on this server", null);
-        }
-        int duration = ticks(args.seconds());
-        return order(call, new VexOrder.Skirmish(duration), duration + 20);
-    }
-
-    static BlockPos checkedPosition(ServerCall call, BlockPos block) {
-        if (!call.her().level().isInWorldBounds(block) || !call.her().level().getWorldBorder().isWithinBounds(block)) {
-            throw badArgument("position is outside this world's bounds");
-        }
-        return block;
-    }
-
-    private static int ticks(int seconds) {
-        if (seconds < 1 || seconds > 600) {
-            throw badArgument("seconds must be between 1 and 600");
-        }
-        return seconds * 20;
     }
 
     static Job<Outcome> order(ServerCall call, VexOrder order, int budget) {

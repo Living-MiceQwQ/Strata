@@ -1,5 +1,6 @@
 package com.strata.tactics;
 
+import com.dwinovo.numen.api.combat.Aim;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.permission.Permission;
 import com.dwinovo.numen.permission.Verdict;
@@ -13,8 +14,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import vexbot.fakeplayer.bot.BotPlayerActionPack;
-import vexbot.march.TeamMine;
-import vexbot.wander.WanderAreas;
 
 /** Translates Vex commands during the tick in which this Numen task owns the body. */
 public final class VexBodyControl extends BotPlayerActionPack {
@@ -24,9 +23,9 @@ public final class VexBodyControl extends BotPlayerActionPack {
     private final NumenPlayer body;
     private final BodyPort port;
     private LivingEntity target;
+    private Aim shotAim;
     private boolean usesNativeOrders;
-    private TeamMine.Job miningOrder;
-    private WanderAreas.Area wanderArea;
+    private boolean handsOnly;
     private BodyAction refusal;
     private boolean jump;
 
@@ -60,22 +59,26 @@ public final class VexBodyControl extends BotPlayerActionPack {
         return target;
     }
 
+    void aimShot(Aim aim) {
+        shotAim = aim;
+    }
+
+    public Aim shotAim(ServerPlayer shooter, LivingEntity target) {
+        return controls(shooter) && this.target == target ? shotAim : null;
+    }
+
     public boolean usesNativeOrders() {
         return usesNativeOrders;
+    }
+
+    public boolean handsOnly() {
+        return handsOnly;
     }
 
     public LivingEntity acceptNativeTarget(LivingEntity selected) {
         target = VexTargeting.admits(body, selected, true) && AutomaticThreats.canEngage(body, selected)
                 && allowAttackPermission(selected) ? selected : null;
         return target;
-    }
-
-    public TeamMine.Job miningOrder() {
-        return miningOrder;
-    }
-
-    public WanderAreas.Area wanderArea() {
-        return wanderArea;
     }
 
     BodyAction refusal() {
@@ -104,18 +107,15 @@ public final class VexBodyControl extends BotPlayerActionPack {
     }
 
     boolean run(LivingEntity attackTarget, Runnable action) {
-        return run(attackTarget, false, null, null, action);
+        return run(attackTarget, false, action);
     }
 
-    boolean run(LivingEntity attackTarget, boolean nativeOrders, TeamMine.Job mining, WanderAreas.Area area,
-                Runnable action) {
+    boolean run(LivingEntity attackTarget, boolean nativeOrders, Runnable action) {
         if (ACTIVE.get() != null) {
             throw new IllegalStateException("A Vex action pack already owns a Numen body on this thread");
         }
         target = attackTarget;
         usesNativeOrders = nativeOrders;
-        miningOrder = mining;
-        wanderArea = area;
         refusal = null;
         jump = false;
         ACTIVE.set(this);
@@ -132,9 +132,25 @@ public final class VexBodyControl extends BotPlayerActionPack {
             return Math.abs(forward) > 0.05f || Math.abs(strafe) > 0.05f;
         } finally {
             target = null;
-            miningOrder = null;
-            wanderArea = null;
+            shotAim = null;
             usesNativeOrders = false;
+            ACTIVE.remove();
+        }
+    }
+
+    void runHands(LivingEntity threat, Runnable action) {
+        if (ACTIVE.get() != null) {
+            throw new IllegalStateException("A Vex action pack already owns a Numen body on this thread");
+        }
+        target = threat;
+        handsOnly = true;
+        refusal = null;
+        ACTIVE.set(this);
+        try {
+            action.run();
+        } finally {
+            target = null;
+            handsOnly = false;
             ACTIVE.remove();
         }
     }
@@ -145,6 +161,11 @@ public final class VexBodyControl extends BotPlayerActionPack {
             jump = true;
         }
         return super.start(type, action);
+    }
+
+    @Override
+    public BotPlayerActionPack stopMovement() {
+        return handsOnly ? this : super.stopMovement();
     }
 
     void release(Runnable cleanup) {

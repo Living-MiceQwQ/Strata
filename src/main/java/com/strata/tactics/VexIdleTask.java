@@ -13,7 +13,7 @@ public final class VexIdleTask implements Task {
     private long resumeAt = Long.MIN_VALUE;
 
     private VexIdleTask(NumenPlayer body) {
-        driver = new VexDriver(body);
+        driver = new VexDriver(body, true);
     }
 
     public static VexIdleTask forBody(NumenPlayer body) {

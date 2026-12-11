@@ -3,6 +3,7 @@ package com.strata.command;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.platform.Services;
 import com.dwinovo.numen.api.task.TaskRecord;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.strata.StrataMod;
@@ -13,6 +14,9 @@ import com.strata.body.NumenBodies;
 import com.strata.probe.DigProbeTaskRecord;
 import com.strata.probe.ProbeTaskRecord;
 import com.strata.probe.UseProbeTaskRecord;
+import com.strata.survival.SurvivalPlans;
+import com.strata.tactics.TacticalSettings;
+import com.strata.tactics.VexOrderRecord;
 import com.strata.task.StrataTasks;
 
 import net.minecraft.commands.CommandSourceStack;
@@ -52,8 +56,16 @@ public final class StrataCommands {
                         .executes(context -> release(context.getSource())))
                 .then(Commands.literal("facts")
                         .executes(context -> facts(context.getSource())))
+                .then(Commands.literal("survival")
+                        .requires(source -> Services.permissions().isGameMaster(source))
+                        .then(Commands.literal("status").executes(context -> survivalStatus(context.getSource()))))
                 .then(Commands.literal("vex")
                         .requires(source -> Services.permissions().isGameMaster(source))
+                        .then(Commands.literal("status").executes(context -> vexStatus(context.getSource())))
+                        .then(Commands.literal("skirmish")
+                                .then(Commands.argument("seconds", IntegerArgumentType.integer(1, 600))
+                                        .executes(context -> skirmish(context.getSource(),
+                                                IntegerArgumentType.getInteger(context, "seconds")))))
                         .then(Commands.literal("team")
                                 .then(Commands.literal("leave").executes(context -> team(context.getSource(), null)))
                                 .then(Commands.argument("name", StringArgumentType.word())
@@ -69,6 +81,40 @@ public final class StrataCommands {
         } catch (Exception e) {
             return Optional.empty();
         }
+    }
+
+    private static int vexStatus(CommandSourceStack source) {
+        TeamManager.BotTeam team = body(source)
+                .map(companion -> TeamManager.getTeamForBot(companion.getScoreboardName())).orElse(null);
+        source.sendSuccess(() -> Component.literal("[strata] tactics=" + TacticalSettings.enabled()
+                + " pvp=" + TacticalSettings.pvpEnabled() + " team=" + (team == null ? "none" : team.getName())), false);
+        return 1;
+    }
+
+    private static int skirmish(CommandSourceStack source, int seconds) {
+        if (!TacticalSettings.pvpEnabled()) {
+            source.sendFailure(Component.literal("[strata] Vex PvP is disabled on this server"));
+            return 0;
+        }
+        Optional<NumenPlayer> found = body(source);
+        if (found.isEmpty()) {
+            source.sendFailure(Component.literal("[strata] no companion of yours is currently in the world"));
+            return 0;
+        }
+        NumenPlayer companion = found.get();
+        StrataTasks.dispatch(companion, VexOrderRecord.skirmish(companion, seconds));
+        source.sendSuccess(() -> Component.literal("[strata] skirmish dispatched to "
+                + companion.getScoreboardName() + " for " + seconds + " seconds"), false);
+        return 1;
+    }
+
+    private static int survivalStatus(CommandSourceStack source) {
+        SurvivalPlans.Snapshot plan = body(source).map(companion -> SurvivalPlans.current(companion.getUUID())).orElse(null);
+        source.sendSuccess(() -> Component.literal("[strata] survival=" + SurvivalPlans.enabled()
+                + (plan == null ? " stage=IDLE deaths=0" : " stage=" + plan.stage() + " deaths=" + plan.deaths()
+                + " lastDeath=" + (plan.lastDeath() == null ? "none" : plan.lastDeath().toShortString())
+                + " recovering=" + plan.recovering())), false);
+        return 1;
     }
 
     private static int team(CommandSourceStack source, String name) {

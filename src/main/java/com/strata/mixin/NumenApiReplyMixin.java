@@ -10,11 +10,11 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 abstract class NumenApiReplyMixin {
     @ModifyVariable(method = "error", at = @At("HEAD"), argsOnly = true, ordinal = 0)
     private static String strata$canonicalMessage(String message) {
-        return NativeLuaEntries.updateReferences(message);
+        return NativeLuaEntries.updateModelReferences(message);
     }
 
     @ModifyVariable(method = "error", at = @At("HEAD"), argsOnly = true, ordinal = 1)
     private static String strata$canonicalHint(String hint) {
-        return NativeLuaEntries.updateReferences(hint);
+        return NativeLuaEntries.updateModelReferences(hint);
     }
 }

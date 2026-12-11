@@ -1,0 +1,113 @@
+package com.strata.survival;
+
+import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Consumable;
+import net.minecraft.world.item.component.SuspiciousStewEffects;
+import net.minecraft.world.item.consume_effects.ApplyStatusEffectsConsumeEffect;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+final class SurvivalFood {
+    enum Kind { OTHER, RESERVED, ORDINARY, HARMFUL, TOXIC }
+
+    private SurvivalFood() {}
+
+    static Kind kind(ItemStack stack) {
+        if (stack.isEmpty() || !stack.has(DataComponents.FOOD) || !stack.has(DataComponents.CONSUMABLE)) {
+            return Kind.OTHER;
+        }
+        if (stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE)) {
+            return Kind.RESERVED;
+        }
+
+        Kind kind = Kind.ORDINARY;
+        Consumable consumable = stack.get(DataComponents.CONSUMABLE);
+        for (var effect : consumable.onConsumeEffects()) {
+            if (effect instanceof ApplyStatusEffectsConsumeEffect applied && applied.probability() > 0) {
+                for (var status : applied.effects()) {
+                    kind = stronger(kind, effectKind(status.getEffect()));
+                }
+            }
+        }
+        SuspiciousStewEffects stew = stack.get(DataComponents.SUSPICIOUS_STEW_EFFECTS);
+        if (stew != null) {
+            for (var effect : stew.effects()) {
+                kind = stronger(kind, effectKind(effect.effect()));
+            }
+        }
+        return kind;
+    }
+
+    private static Kind effectKind(Holder<MobEffect> effect) {
+        if (effect.equals(MobEffects.POISON) || effect.equals(MobEffects.WITHER)
+                || effect.equals(MobEffects.INSTANT_DAMAGE)) {
+            return Kind.TOXIC;
+        }
+        return effect.value().getCategory() == MobEffectCategory.HARMFUL ? Kind.HARMFUL : Kind.ORDINARY;
+    }
+
+    private static Kind stronger(Kind first, Kind second) {
+        return first.compareTo(second) >= 0 ? first : second;
+    }
+
+    static double reservePoints(ItemStack stack) {
+        if (kind(stack) != Kind.ORDINARY) {
+            return 0;
+        }
+        FoodProperties food = stack.get(DataComponents.FOOD);
+        return stack.getCount() * (food.nutrition() + 0.7 * food.saturation());
+    }
+
+    static int select(List<ItemStack> inventory, int hunger, float saturation, boolean starving) {
+        Map<Item, Integer> ordinaryTotals = new HashMap<>();
+        List<FoodSlot> ordinary = new ArrayList<>();
+        List<FoodSlot> fallback = new ArrayList<>();
+        for (int slot = 0; slot < inventory.size(); slot++) {
+            ItemStack stack = inventory.get(slot);
+            Kind kind = kind(stack);
+            if (kind == Kind.ORDINARY) {
+                ordinaryTotals.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            }
+            if (kind != Kind.ORDINARY && kind != Kind.HARMFUL && !(kind == Kind.TOXIC && starving)) {
+                continue;
+            }
+
+            FoodProperties food = stack.get(DataComponents.FOOD);
+            if (hunger >= 20 && (!food.canAlwaysEat() || food.saturation() <= 0 || saturation >= hunger)) {
+                continue;
+            }
+            FoodSlot candidate = new FoodSlot(slot, stack, food, kind);
+            if (kind == Kind.ORDINARY) {
+                ordinary.add(candidate);
+            } else if (hunger < 20 && food.nutrition() > 0) {
+                fallback.add(candidate);
+            }
+        }
+
+        if (!ordinaryTotals.isEmpty()) {
+            return ordinary.stream()
+                    .min(Comparator.<FoodSlot>comparingInt(slot -> ordinaryTotals.get(slot.stack().getItem()))
+                            .thenComparingInt(slot -> slot.stack().getCount()))
+                    .map(FoodSlot::slot).orElse(-1);
+        }
+        return fallback.stream()
+                .min(Comparator.comparing(FoodSlot::kind)
+                        .thenComparing(Comparator.comparingInt((FoodSlot slot) -> slot.food().nutrition()).reversed())
+                        .thenComparing(Comparator.comparingDouble((FoodSlot slot) -> slot.food().saturation()).reversed()))
+                .map(FoodSlot::slot).orElse(-1);
+    }
+
+    private record FoodSlot(int slot, ItemStack stack, FoodProperties food, Kind kind) {}
+}

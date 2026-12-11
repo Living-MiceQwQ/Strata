@@ -21,7 +21,6 @@ public final class VexCombatChain implements Task, Reflex {
 
     private static final long CIRCUIT_BREAK_TICKS = 40;
 
-    private VexDriver driver;
     private LivingEntity candidate;
     private long blockedUntil = Long.MIN_VALUE;
     private UUID engaged;
@@ -35,18 +34,15 @@ public final class VexCombatChain implements Task, Reflex {
         if (now < blockedUntil) {
             return false;
         }
-        if (driver == null) {
-            driver = new VexDriver(body);
-        }
-        candidate = driver.selectThreat();
-        return candidate != null;
+        candidate = CombatEngagement.of(body).selectThreat();
+        return candidate != null && !VexOrderTask.attacking(body, candidate.getUUID());
     }
 
     @Override
     public TaskState tick(NumenPlayer body) {
         LivingEntity target = candidate;
         candidate = null;
-        if (!VexTargeting.admits(body, target, false) || !AutomaticThreats.canEngage(body, target)) {
+        if (!VexTargeting.admits(body, target, false) || !AutomaticThreats.canDefendAgainst(body, target)) {
             return TaskState.RUNNING;
         }
         if (!target.getUUID().equals(engaged)) {
@@ -55,12 +51,12 @@ public final class VexCombatChain implements Task, Reflex {
                     target.getName().getString(), body.distanceTo(target), body.getScoreboardName());
         }
 
-        BodyAction result = driver.tick(target);
-        if (result.refused()) {
+        BodyAction result = CombatEngagement.of(body).defend(target);
+        if (result == null || result.refused()) {
             blockedUntil = body.level().getGameTime() + CIRCUIT_BREAK_TICKS;
-            StrataMod.LOG.info("[strata-vex] backend failed for {} ticks: {}: {}",
-                    CIRCUIT_BREAK_TICKS, result.status(), result.detail());
-            stop(body, StopReason.PREEMPTED);
+            StrataMod.LOG.info("[strata-vex] defense fallback for {} ticks: {}", CIRCUIT_BREAK_TICKS,
+                    result == null ? "no melee position or usable shot" : result.detail());
+            CombatEngagement.of(body).end(target.getUUID());
         }
         return TaskState.RUNNING;
     }
@@ -68,10 +64,8 @@ public final class VexCombatChain implements Task, Reflex {
     @Override
     public void stop(NumenPlayer body, StopReason why) {
         candidate = null;
-        if (driver != null) {
-            driver.stop();
-        }
         if (engaged != null) {
+            CombatEngagement.of(body).pause(engaged);
             StrataMod.LOG.info("[strata-vex] combat released body reason={} companion={}", why, body.getScoreboardName());
             engaged = null;
         }

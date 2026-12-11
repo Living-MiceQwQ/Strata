@@ -8,7 +8,6 @@ import vexbot.EffectiveSettings;
 import vexbot.bot.ai.HealingController;
 import vexbot.bot.ai.PathFollower;
 import vexbot.bot.ai.SwordPvpController;
-import vexbot.bot.ai.WanderController;
 
 @Mixin(value = SwordPvpController.class, remap = false)
 public interface VexSwordPvpAccess {
@@ -17,5 +16,4 @@ public interface VexSwordPvpAccess {
     @Invoker("findAutoTarget") LivingEntity strata$findAutoTarget(EffectiveSettings settings, String name);
     @Accessor("healingController") HealingController strata$healing();
     @Accessor("pathFollower") PathFollower strata$pathFollower();
-    @Accessor("wanderController") WanderController strata$wander();
 }

@@ -2,10 +2,13 @@ package com.strata;
 
 import com.dwinovo.numen.api.CompanionEvent;
 import com.dwinovo.numen.api.NumenApi;
+import com.strata.agent.ModelBody;
+import com.strata.api.CraftingStationApi;
 import com.strata.api.StrataSurvivalApi;
 import com.strata.api.StrataVexApi;
 import com.strata.command.StrataCommands;
 import com.strata.event.StrataEvents;
+import com.strata.navigation.ClearanceTools;
 import com.strata.probe.DigProbeTask;
 import com.strata.probe.DigProbeTaskRecord;
 import com.strata.probe.ProbeTask;
@@ -13,6 +16,7 @@ import com.strata.probe.ProbeTaskRecord;
 import com.strata.probe.UseProbeTask;
 import com.strata.probe.UseProbeTaskRecord;
 import com.strata.survival.SurvivalPlans;
+import com.strata.survival.SurvivalSupplies;
 import com.strata.tactics.VexOrderRecord;
 import com.strata.tactics.VexOrderTask;
 
@@ -37,7 +41,7 @@ final class StrataPlugin {
     private StrataPlugin() {}
 
     static void setup(NumenApi numen) {
-        StrataMod.LOG.info("[strata] Numen gate opened; registering the survival capability surface");
+        StrataMod.LOG.info("[strata] Numen gate opened");
         SurvivalPlans.configure(numen.configDir());
 
         // A task runner is the only gate entry that makes a Strata task executable on
@@ -48,13 +52,13 @@ final class StrataPlugin {
         numen.taskRunner(UseProbeTaskRecord.class, UseProbeTask::new);
         numen.taskRunner(VexOrderRecord.class, VexOrderTask::new);
 
-        Path content = FabricLoader.getInstance().getModContainer(StrataMod.MOD_ID)
-                .flatMap(container -> container.findPath("numen"))
-                .orElse(null);
-        if (content == null) {
-            throw new IllegalStateException("[strata] bundled numen/ content is missing");
+        numen.bundleContent(content("numen-work"));
+        numen.api(CraftingStationApi.GROUP, "Crafting station access.", CraftingStationApi.class);
+        if (SurvivalPlans.enabled()) {
+            numen.bundleContent(content("numen"));
+            numen.api("survival_state", "Survival workflow state.", StrataSurvivalApi.class);
+            numen.registerEventType("strata_survival", false);
         }
-        numen.bundleContent(content);
 
         // Observation surface. These are read-only notifications fired on the server
         // main thread; handlers must not advance tasks or block.
@@ -65,17 +69,21 @@ final class StrataPlugin {
         numen.on(CompanionEvent.RUN_STARTED, StrataEvents::onRunStarted);
         numen.on(CompanionEvent.RUN_ENDED, StrataEvents::onRunEnded);
 
-        // Movement goes through the same Lua group as the rest of the Vex objectives.
-        numen.api("survival", "Track survival milestones and recovery after death.",
-                StrataSurvivalApi.class);
-        numen.api("vex", "Combat, movement, exploration, mining and upkeep.",
-                StrataVexApi.functions());
+        numen.api("vex", "Fight, follow or retreat.", StrataVexApi.functions());
 
         // A mailbox event type, so Strata can report its own facts to the brain later.
         numen.registerEventType("strata_probe", false);
-        numen.registerEventType("strata_survival", false);
+        ClearanceTools.register(numen);
+        SurvivalSupplies.register(numen);
+        numen.contributeBodyState(ModelBody::describe);
 
         // Operator entry point: /numen strata probe
         numen.command(StrataCommands.probe());
+    }
+
+    private static Path content(String resource) {
+        return FabricLoader.getInstance().getModContainer(StrataMod.MOD_ID)
+                .flatMap(container -> container.findPath(resource))
+                .orElseThrow(() -> new IllegalStateException("[strata] bundled content is missing: " + resource));
     }
 }

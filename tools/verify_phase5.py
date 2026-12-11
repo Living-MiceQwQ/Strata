@@ -43,11 +43,11 @@ def main() -> int:
         text = (ROOT / relative).read_text(encoding="utf-8")
         checks.append((name, all(term in text for term in terms)))
 
-    source_contains("survival Lua exposes all milestones",
+    source_contains("survival Lua gathers, crafts, travels, and can retreat",
                     "src/main/resources/numen/modules/strata/survival.lua",
                     'mark("collect")', 'mark("craft")', 'mark("navigate")',
-                    'mark("combat")', 'mark("retreat")', 'strata.vex.retreat',
-                    'strata.vex.travel', 'strata.vex.harvest', 'strata.vex.clear', 'mark("complete")')
+                    'mark("retreat")', 'strata.vex.retreat',
+                    'numen.move.walk', 'numen.work.mine', 'mark("complete")')
     source_contains("survival state persists death recovery",
                     "src/main/java/com/strata/survival/SurvivalPlans.java",
                     "DEATH_RECOVERY", "onDeath", "onSpawn", "properties.store")
