@@ -1,9 +1,7 @@
 package com.strata.navigation;
 
-import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.server.Bootstrap;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
@@ -22,8 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class PathLandingTest {
     @BeforeAll
     static void bootstrap() {
-        SharedConstants.tryDetectVersion();
-        Bootstrap.bootStrap();
+        NavigationWorld.bootstrap();
     }
 
     @Test

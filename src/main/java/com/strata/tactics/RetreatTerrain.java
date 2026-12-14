@@ -9,7 +9,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -17,19 +16,13 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 
-/** Finds local cover and water exits; FleeChain still plans and drives every step. */
+/** Finds water exits; FleeChain still plans and drives every step. */
 public final class RetreatTerrain {
     private static final int SWIM_RADIUS = 12;
     private static final int SWIM_DEPTH = 4;
     private static final int SWIM_LIMIT = 900;
-    private static final int SHELTER_RADIUS = 6;
 
     private record WaterCell(BlockPos pos, Stance stance, int steps) {}
-
-    private BlockPos shelter;
-    private BlockPos shelterOrigin;
-    private Level shelterLevel;
-    private long shelterCheckedAt = Long.MIN_VALUE;
 
     private RetreatTerrain() {}
 
@@ -109,44 +102,6 @@ public final class RetreatTerrain {
             }
         }
         return bank != null ? bank : water;
-    }
-
-    public static BlockPos endermanShelter(NumenPlayer body) {
-        RetreatTerrain terrain = body.state(RetreatTerrain.class, RetreatTerrain::new);
-        BlockPos origin = body.blockPosition();
-        BodyStats stats = Snapshots.stats(body);
-        if (sheltered(body, stats, origin)) {
-            return null;
-        }
-        long now = body.level().getGameTime();
-        if (body.level() == terrain.shelterLevel && origin.equals(terrain.shelterOrigin)
-                && now - terrain.shelterCheckedAt < 20) {
-            return terrain.shelter;
-        }
-        terrain.shelterOrigin = origin;
-        terrain.shelterLevel = body.level();
-        terrain.shelterCheckedAt = now;
-        terrain.shelter = null;
-        for (BlockPos cell : BlockPos.withinManhattan(origin, SHELTER_RADIUS, 1, SHELTER_RADIUS)) {
-            if (cell.distSqr(origin) <= SHELTER_RADIUS * SHELTER_RADIUS && sheltered(body, stats, cell)) {
-                terrain.shelter = cell.immutable();
-                break;
-            }
-        }
-        return terrain.shelter;
-    }
-
-    private static boolean sheltered(NumenPlayer body, BodyStats stats, BlockPos feet) {
-        var level = body.level();
-        if (!level.isLoaded(feet) || !level.getFluidState(feet).isEmpty()) {
-            return false;
-        }
-        Stance stance = Stance.at(level, stats, feet);
-        if (stance == null || !stance.grounded()) {
-            return false;
-        }
-        BlockPos roof = feet.above(2);
-        return roof.getY() - stance.feetY() < 2.9 && level.getBlockState(roof).isCollisionShapeFullBlock(level, roof);
     }
 
     private static boolean water(NumenPlayer body, BlockPos pos) {

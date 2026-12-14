@@ -1,5 +1,6 @@
 package com.strata.survival;
 
+import com.dwinovo.numen.api.entity.NumenPlayer;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.effect.MobEffect;
@@ -19,7 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-final class SurvivalFood {
+public final class SurvivalFood {
     enum Kind { OTHER, RESERVED, ORDINARY, HARMFUL, TOXIC }
 
     private SurvivalFood() {}
@@ -62,6 +63,29 @@ final class SurvivalFood {
         return first.compareTo(second) >= 0 ? first : second;
     }
 
+    private static boolean allowed(Kind kind, boolean starving) {
+        return kind == Kind.ORDINARY || starving && kind == Kind.HARMFUL;
+    }
+
+    /** Vex still chooses its own golden apples and ranks the remaining safe candidates. */
+    public static boolean safeToEat(NumenPlayer body, ItemStack stack) {
+        Kind kind = kind(stack);
+        if (kind == Kind.ORDINARY || kind == Kind.RESERVED) {
+            return true;
+        }
+        if (!allowed(kind, IdleEatingTask.starvationCanHurt(body, body.getFoodData().getFoodLevel()))) {
+            return false;
+        }
+        var inventory = body.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            Kind alternative = kind(inventory.getItem(slot));
+            if (alternative == Kind.ORDINARY || alternative == Kind.RESERVED) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     static double reservePoints(ItemStack stack) {
         if (kind(stack) != Kind.ORDINARY) {
             return 0;
@@ -80,7 +104,7 @@ final class SurvivalFood {
             if (kind == Kind.ORDINARY) {
                 ordinaryTotals.merge(stack.getItem(), stack.getCount(), Integer::sum);
             }
-            if (kind != Kind.ORDINARY && kind != Kind.HARMFUL && !(kind == Kind.TOXIC && starving)) {
+            if (!allowed(kind, starving)) {
                 continue;
             }
 

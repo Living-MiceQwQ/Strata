@@ -33,7 +33,7 @@ class NativeLuaEntriesTest {
         String mine = "numen.work.mine(cluster)";
         String notes = craft + " or numen.inv.craftable(). To collect drops call " + mine + ".";
         assertEquals("numen.inv.make({recipe = id}) or numen.inv.craftable(). To collect drops call "
-                + "strata.work.dig(cluster, {collect = true}).", NativeLuaEntries.updateModelReferences(notes));
+                + "strata.work.dig(cluster).", NativeLuaEntries.updateModelReferences(notes));
         assertEquals(notes, NativeLuaEntries.updateReferences(notes));
         assertEquals(craft, NativeLuaEntries.resumeCall(craft));
         assertEquals(mine, NativeLuaEntries.resumeCall(mine));

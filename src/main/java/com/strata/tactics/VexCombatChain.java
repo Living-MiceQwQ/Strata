@@ -11,9 +11,7 @@ import net.minecraft.world.entity.LivingEntity;
 import java.util.UUID;
 
 /**
- * Same-body tactical reflex. Registered between Numen's flee and native mob-defense
- * chains, so the native chain remains the fallback when this backend is disabled or
- * circuit-broken.
+ * Same-body tactical reflex, scheduled below Numen's flee reflex.
  */
 public final class VexCombatChain implements Task, Reflex {
 
@@ -51,11 +49,11 @@ public final class VexCombatChain implements Task, Reflex {
                     target.getName().getString(), body.distanceTo(target), body.getScoreboardName());
         }
 
-        BodyAction result = CombatEngagement.of(body).defend(target);
-        if (result == null || result.refused()) {
+        BodyAction result = CombatEngagement.of(body).tick(target);
+        if (result.refused()) {
             blockedUntil = body.level().getGameTime() + CIRCUIT_BREAK_TICKS;
-            StrataMod.LOG.info("[strata-vex] defense fallback for {} ticks: {}", CIRCUIT_BREAK_TICKS,
-                    result == null ? "no melee position or usable shot" : result.detail());
+            StrataMod.LOG.info("[strata-vex] defense paused for {} ticks: {}", CIRCUIT_BREAK_TICKS,
+                    result.detail());
             CombatEngagement.of(body).end(target.getUUID());
         }
         return TaskState.RUNNING;
@@ -65,7 +63,6 @@ public final class VexCombatChain implements Task, Reflex {
     public void stop(NumenPlayer body, StopReason why) {
         candidate = null;
         if (engaged != null) {
-            CombatEngagement.of(body).pause(engaged);
             StrataMod.LOG.info("[strata-vex] combat released body reason={} companion={}", why, body.getScoreboardName());
             engaged = null;
         }

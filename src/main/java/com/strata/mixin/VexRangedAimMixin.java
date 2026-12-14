@@ -3,8 +3,10 @@ package com.strata.mixin;
 import com.dwinovo.numen.api.combat.Aim;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.strata.tactics.VexBodyControl;
+import com.strata.tactics.CombatTargets;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.item.Items;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -33,10 +35,17 @@ abstract class VexRangedAimMixin {
     @Inject(method = "isFacingTarget", at = @At("HEAD"), cancellable = true)
     private void strata$allowBallisticLead(LivingEntity target, float tolerance,
                                            CallbackInfoReturnable<Boolean> callback) {
+        VexBodyControl control = VexBodyControl.active();
+        if (control != null && control.controls(bot) && CombatTargets.of(target) != CombatTargets.NORMAL) {
+            callback.setReturnValue(false);
+            return;
+        }
         Aim aim = strata$shotAim(target);
         if (aim != null) {
             boolean fullyDrawn = !bot.getUseItem().is(Items.BOW) || bot.getTicksUsingItem() >= FULL_DRAW_TICKS;
             callback.setReturnValue(fullyDrawn && aim.aligned(bot.getViewVector(1.0f)));
+        } else if (control != null && control.controls(bot) && target instanceof EnderDragon) {
+            callback.setReturnValue(false);
         }
     }
 

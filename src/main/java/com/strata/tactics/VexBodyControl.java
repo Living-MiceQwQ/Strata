@@ -12,6 +12,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragonPart;
 import net.minecraft.world.level.Level;
 import vexbot.fakeplayer.bot.BotPlayerActionPack;
 
@@ -24,6 +27,9 @@ public final class VexBodyControl extends BotPlayerActionPack {
     private final BodyPort port;
     private LivingEntity target;
     private Aim shotAim;
+    private boolean checkedShot;
+    private DragonContact contact;
+    private boolean checkedContact;
     private boolean usesNativeOrders;
     private boolean handsOnly;
     private BodyAction refusal;
@@ -59,12 +65,26 @@ public final class VexBodyControl extends BotPlayerActionPack {
         return target;
     }
 
-    void aimShot(Aim aim) {
-        shotAim = aim;
+    public Aim shotAim(ServerPlayer shooter, LivingEntity target) {
+        if (!controls(shooter) || this.target != target || !(target instanceof EnderDragon dragon)) {
+            return null;
+        }
+        if (!checkedShot) {
+            shotAim = RangedSupport.dragonShot(body, dragon);
+            checkedShot = true;
+        }
+        return shotAim;
     }
 
-    public Aim shotAim(ServerPlayer shooter, LivingEntity target) {
-        return controls(shooter) && this.target == target ? shotAim : null;
+    public DragonContact dragonContact(ServerPlayer player) {
+        if (!controls(player) || !(target instanceof EnderDragon dragon)) {
+            return null;
+        }
+        if (!checkedContact) {
+            contact = DragonContact.find(body, dragon);
+            checkedContact = true;
+        }
+        return contact;
     }
 
     public boolean usesNativeOrders() {
@@ -98,7 +118,10 @@ public final class VexBodyControl extends BotPlayerActionPack {
     }
 
     public boolean allowAttack(Entity entity) {
-        return (!(entity instanceof LivingEntity) || entity == target)
+        if (entity instanceof EnderDragonPart part) {
+            return part.parentMob == target && allowAttackPermission(target);
+        }
+        return !(entity instanceof EndCrystal) && (!(entity instanceof LivingEntity) || entity == target)
                 && allowAttackPermission(entity);
     }
 
@@ -133,6 +156,9 @@ public final class VexBodyControl extends BotPlayerActionPack {
         } finally {
             target = null;
             shotAim = null;
+            checkedShot = false;
+            contact = null;
+            checkedContact = false;
             usesNativeOrders = false;
             ACTIVE.remove();
         }

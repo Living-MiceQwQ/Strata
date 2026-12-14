@@ -57,7 +57,7 @@ public final class WorkLuaEntries {
             return null;
         }
         String examples = text.replace("numen.inv.craft(id)", "numen.inv.make({recipe = id})")
-                .replace("numen.work.mine(cluster)", "strata.work.dig(cluster, {collect = true})");
+                .replace("numen.work.mine(cluster)", "strata.work.dig(cluster)");
         return OLD_NAMES.matcher(examples).replaceAll(match -> HELP_NAMES.get(match.group()));
     }
 

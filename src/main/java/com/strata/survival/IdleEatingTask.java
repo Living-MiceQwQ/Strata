@@ -9,7 +9,6 @@ import com.strata.tactics.TacticalSettings;
 import com.strata.tactics.VexOrderTask;
 import com.dwinovo.numen.api.entity.Controls;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 
@@ -103,7 +102,7 @@ public final class IdleEatingTask implements Task {
                 && ItemStack.isSameItemSameComponents(body.getUseItem(), eating);
     }
 
-    private static boolean starvationCanHurt(NumenPlayer body, int hunger) {
+    static boolean starvationCanHurt(NumenPlayer body, int hunger) {
         if (hunger != 0) {
             return false;
         }

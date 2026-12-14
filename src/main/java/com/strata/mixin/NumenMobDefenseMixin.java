@@ -2,6 +2,7 @@ package com.strata.mixin;
 
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.strata.tactics.AutomaticThreats;
+import com.strata.tactics.TacticalSettings;
 import com.strata.tactics.VexOrderTask;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -18,6 +19,13 @@ import java.util.List;
 @Mixin(targets = "com.dwinovo.numen.task.chain.MobDefenseChain", remap = false)
 abstract class NumenMobDefenseMixin {
     @Shadow private long dangerLastSeenTick;
+
+    @Inject(method = "canRun", at = @At("HEAD"), cancellable = true)
+    private void strata$vexOwnsDefense(NumenPlayer body, CallbackInfoReturnable<Boolean> callback) {
+        if (TacticalSettings.enabled()) {
+            callback.setReturnValue(false);
+        }
+    }
 
     @Redirect(method = "dangersNear", at = @At(value = "INVOKE", remap = true,
             target = "Lnet/minecraft/world/entity/Mob;getTarget()Lnet/minecraft/world/entity/LivingEntity;"))

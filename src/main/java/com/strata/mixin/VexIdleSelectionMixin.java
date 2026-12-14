@@ -3,6 +3,7 @@ package com.strata.mixin;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.task.Task;
 import com.dwinovo.numen.api.task.TaskSelector;
+import com.strata.pickup.PickupSweep;
 import com.strata.survival.IdleEatingTask;
 import com.strata.tactics.TacticalSettings;
 import com.strata.tactics.VexIdleTask;
@@ -20,6 +21,13 @@ abstract class VexIdleSelectionMixin {
     private static void strata$vexIdle(List<Task> reflexes, Task sync, Task current, List<Task> idle,
                                        NumenPlayer body, CallbackInfoReturnable<Task> callback) {
         Task selected = callback.getReturnValue();
+        if (sync == null && (selected == null || selected == current || idle != null && idle.contains(selected))) {
+            PickupSweep pickup = PickupSweep.of(body);
+            if (pickup.canRun(body)) {
+                callback.setReturnValue(pickup);
+                return;
+            }
+        }
         if (sync != null || current != null || !TacticalSettings.enabled()
                 || (selected != null && (idle == null || !idle.contains(selected)))) {
             return;

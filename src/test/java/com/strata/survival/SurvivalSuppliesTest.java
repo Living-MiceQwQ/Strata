@@ -26,8 +26,8 @@ class SurvivalSuppliesTest {
     void addsMainInventoryAndOffhandShieldDurability() {
         var carried = List.of(shieldWithDurability(20));
 
-        assertEquals("20/30", SurvivalSupplies.shortages(carried, List.of()).get("shield_durability"));
-        assertEquals("29/30", SurvivalSupplies.shortages(carried, List.of(shieldWithDurability(9)))
+        assertEquals("20", SurvivalSupplies.shortages(carried, List.of()).get("shield_durability"));
+        assertEquals("29", SurvivalSupplies.shortages(carried, List.of(shieldWithDurability(9)))
                 .get("shield_durability"));
         assertFalse(SurvivalSupplies.shortages(carried, List.of(shieldWithDurability(10)))
                 .containsKey("shield_durability"));
@@ -42,7 +42,34 @@ class SurvivalSuppliesTest {
         var carried = List.of(new ItemStack(Items.COOKED_BEEF, 8), new ItemStack(Items.ROTTEN_FLESH, 64),
                 new ItemStack(Items.SPIDER_EYE, 64), new ItemStack(Items.PUFFERFISH, 64),
                 new ItemStack(Items.GOLDEN_APPLE, 64));
-        assertEquals("135.68/150 FRP", SurvivalSupplies.shortages(carried, List.of(meat)).get("food_reserve"));
+        assertEquals("low", SurvivalSupplies.shortages(carried, List.of(meat)).get("food_reserve"));
+        assertEquals("missing", SurvivalSupplies.shortages(List.of(), List.of()).get("food_reserve"));
+    }
+
+    @Test
+    void distinguishesMissingGearFromWornToolsAndOnlyNamesSeverelyWornExtras() {
+        ItemStack wings = new ItemStack(Items.ELYTRA);
+        wings.setDamageValue(432 - 43);
+        ItemStack bow = new ItemStack(Items.BOW);
+        bow.setDamageValue(384 - 39);
+        var shortages = SurvivalSupplies.shortages(backpack(shieldWithDurability(17), wings, bow,
+                new ItemStack(Items.BREAD)), List.of());
+        assertEquals("missing", shortages.get("helmet_durability"));
+        assertEquals("Low durability: shield (17), elytra (43/432). Low food reserve. "
+                        + "Missing water bucket, helmet, chestplate, legging, boots, axe, sword, pickaxe. "
+                        + "Restock or repair when safe.",
+                SurvivalSupplies.message(shortages));
+        ItemStack shovel = new ItemStack(Items.DIAMOND_SHOVEL);
+        shovel.setDamageValue(1561 - 120);
+        assertEquals("Low durability: diamond shovel (120/1561). Missing food, helmet, chestplate, legging, "
+                        + "boots, axe, sword, shield, pickaxe. Restock or repair when safe.",
+                SurvivalSupplies.message(SurvivalSupplies.shortages(backpack(shovel, new ItemStack(Items.WATER_BUCKET)), List.of())));
+    }
+
+    private static List<ItemStack> backpack(ItemStack... items) {
+        var slots = new ArrayList<>(List.of(items));
+        slots.addAll(Collections.nCopies(36 - slots.size(), ItemStack.EMPTY));
+        return slots;
     }
 
     @Test

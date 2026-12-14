@@ -23,7 +23,10 @@ import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.phys.Vec3;
 import vexbot.bot.BotManager;
 import vexbot.bot.ai.HealingController;
@@ -49,6 +52,8 @@ public final class VexOrderTask implements Task {
     private final MinecraftServer server;
     private final String dimension;
     private LivingEntity opponent;
+    private EndCrystal crystal;
+    private CrystalAttack crystalAttack;
     private HealingController retreat;
     private RetreatRoute retreatRoute;
     private double bestRetreatDistance = Double.NEGATIVE_INFINITY;
@@ -91,10 +96,18 @@ public final class VexOrderTask implements Task {
     }
 
     private TaskState fight(VexOrder.Attack order) {
-        if (opponent != null && opponent.isDeadOrDying()) {
+        if (opponent != null && (opponent.isDeadOrDying()
+                || opponent.getRemovalReason() == Entity.RemovalReason.KILLED)) {
             return done("Defeated " + order.name());
         }
-        if (!(body.level().getEntity(order.target()) instanceof LivingEntity target)) {
+        if (crystal != null && crystal.getRemovalReason() == Entity.RemovalReason.KILLED) {
+            return done("Destroyed " + order.name());
+        }
+        Entity entity = body.level().getEntity(order.target());
+        if (entity instanceof EndCrystal found && found.isAlive()) {
+            return breakCrystal(found);
+        }
+        if (!(entity instanceof LivingEntity target)) {
             return fail(ErrorKind.NOT_FOUND, "Lost " + order.name());
         }
         if (!VexTargeting.admits(body, target, true)) {
@@ -108,12 +121,36 @@ public final class VexOrderTask implements Task {
             return fail(permission.kind() == Verdict.Kind.ASK ? ErrorKind.NEEDS_CONSENT : ErrorKind.DENIED,
                     permission.reason());
         }
+        if (target instanceof EnderDragon) {
+            // A standing job would detach the caller immediately. Keep this finite job alive
+            // through flight, landing and take-off while it still owns a valid dragon target.
+            record.extendDeadlineTo(body.level().getGameTime() + 2_400);
+        }
         BodyAction action = CombatEngagement.of(body).tick(target);
         if (target.isDeadOrDying()) {
             return done("Defeated " + order.name());
         }
-        return action == null ? fail(ErrorKind.NO_PATH,
-                "Could not reach a melee position or find a usable ranged shot on " + order.name()) : check(action);
+        return check(action);
+    }
+
+    private TaskState breakCrystal(EndCrystal found) {
+        Verdict permission = Permission.judge(body, Action.attack(found));
+        if (!permission.allowed()) {
+            return fail(permission.kind() == Verdict.Kind.ASK ? ErrorKind.NEEDS_CONSENT : ErrorKind.DENIED,
+                    permission.reason());
+        }
+        if (found != crystal) {
+            if (crystalAttack != null) {
+                crystalAttack.stop();
+            }
+            crystal = found;
+            crystalAttack = new CrystalAttack(body, crystal);
+        }
+        BodyAction action = crystalAttack.tick();
+        if (crystal.getRemovalReason() == Entity.RemovalReason.KILLED) {
+            return done("Destroyed the End crystal");
+        }
+        return action.status() == BodyAction.Status.MISSED ? fail(ErrorKind.NO_PATH, action.detail()) : check(action);
     }
 
     private TaskState follow(VexOrder.Follow order) {
@@ -155,6 +192,14 @@ public final class VexOrderTask implements Task {
         if (body.isPassenger()) {
             return fail(ErrorKind.INTERRUPTED, "Dismount to continue the retreat");
         }
+        TaskState state = moveAway(order, threat, distance);
+        if (state == TaskState.RUNNING && TacticalSettings.enabled()) {
+            CombatEngagement.of(body).healDuringRetreat(threat);
+        }
+        return state;
+    }
+
+    private TaskState moveAway(VexOrder.Retreat order, LivingEntity threat, double distance) {
         if (retreatRoute != null) {
             return retreatRoute.tick(body);
         }
@@ -300,12 +345,11 @@ public final class VexOrderTask implements Task {
 
     @Override
     public void stop(NumenPlayer companion, StopReason why) {
-        if (record.order() instanceof VexOrder.Attack attack) {
-            CombatEngagement fight = CombatEngagement.of(body);
-            if (why == StopReason.PREEMPTED) {
-                fight.pause(attack.target());
-            } else {
-                fight.end(attack.target());
+        if (crystalAttack != null) {
+            crystalAttack.stop();
+        } else if (record.order() instanceof VexOrder.Attack attack) {
+            if (why != StopReason.PREEMPTED) {
+                CombatEngagement.of(body).end(attack.target());
             }
         } else {
             vex.stop();

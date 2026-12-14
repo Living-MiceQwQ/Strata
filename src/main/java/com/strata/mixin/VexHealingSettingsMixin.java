@@ -1,6 +1,8 @@
 package com.strata.mixin;
 
 import com.dwinovo.numen.api.entity.NumenPlayer;
+import com.strata.survival.SurvivalFood;
+import net.minecraft.world.item.ItemStack;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -27,6 +29,12 @@ abstract class VexHealingSettingsMixin {
     @Shadow @Final private MinecraftServer server;
     @Shadow @Final private String botName;
     @Shadow public abstract void abortHealing();
+
+    @WrapOperation(method = {"findBestRegularFood", "tickEating"}, at = @At(value = "INVOKE", remap = true,
+            target = "Lvexbot/bot/ai/HealingController;isFoodItem(Lnet/minecraft/world/item/ItemStack;)Z"))
+    private boolean strata$safeFood(ItemStack stack, Operation<Boolean> original) {
+        return original.call(stack) && (!(bot instanceof NumenPlayer body) || SurvivalFood.safeToEat(body, stack));
+    }
 
     @ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lvexbot/EffectiveSettings;retreat()Z"))
     private boolean strata$useNumenFlee(boolean enabled) {

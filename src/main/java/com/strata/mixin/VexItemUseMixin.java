@@ -10,6 +10,8 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import vexbot.bot.ai.BubbleWebController;
+import vexbot.bot.ai.CrystalPvpController;
+import net.minecraft.world.entity.LivingEntity;
 import vexbot.bot.ai.RangedController;
 import vexbot.bot.ai.SwordPvpController;
 import vexbot.bot.ai.WeaponSelector;
@@ -18,6 +20,20 @@ import vexbot.bot.ai.WeaponSelector;
 abstract class VexItemUseMixin {
 
     @Shadow @Final private ServerPlayer bot;
+
+    // Native detap picks the closest visible crystal regardless of the actual order or blast exposure.
+    @Redirect(method = "tickUpkeep", at = @At(value = "INVOKE", remap = true,
+            target = "Lvexbot/bot/ai/CrystalPvpController;tickDetap(Lnet/minecraft/world/entity/LivingEntity;)Z"))
+    private boolean strata$onlyExplicitCrystals(CrystalPvpController crystals, LivingEntity target) {
+        return !strata$ownsBody() && crystals.tickDetap(target);
+    }
+
+    // Crystal PvP can also break a pre-existing crystal on a selected obsidian block.
+    @Redirect(method = "tickSpecials", at = @At(value = "INVOKE", remap = true,
+            target = "Lvexbot/bot/ai/CrystalPvpController;tick(Lnet/minecraft/world/entity/LivingEntity;D)Z"))
+    private boolean strata$noImplicitCrystalPvp(CrystalPvpController crystals, LivingEntity target, double distance) {
+        return !strata$ownsBody() && crystals.tick(target, distance);
+    }
 
     @Redirect(method = "tickUpkeep", at = @At(value = "INVOKE", target = "Lvexbot/bot/ai/RangedController;reset()V"))
     private void strata$leavePotionUseActive(RangedController ranged) {

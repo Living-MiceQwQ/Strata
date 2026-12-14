@@ -7,6 +7,22 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class AutomaticThreatsTest {
     @Test
+    void allMeleeThreatsUseTheSameFiveBlockRange() {
+        assertTrue(AutomaticThreats.inRange(false, 25));
+        assertFalse(AutomaticThreats.inRange(false, 25.01));
+        assertTrue(AutomaticThreats.inRange(true, 100));
+        assertFalse(AutomaticThreats.inRange(true, 100.01));
+    }
+
+    @Test
+    void armorAdjustedRetreatUsesSeparateEntryAndRecoveryThresholds() {
+        assertTrue(AutomaticThreats.lowHealth(8, false));
+        assertFalse(AutomaticThreats.lowHealth(8.01, false));
+        assertTrue(AutomaticThreats.lowHealth(13.99, true));
+        assertFalse(AutomaticThreats.lowHealth(14, true));
+    }
+
+    @Test
     void anObstructedTargetTimesOutWithoutApproachOrNewDamage() {
         AutomaticThreats.Obstruction threat = new AutomaticThreats.Obstruction(100, 4, 90);
 

@@ -6,6 +6,7 @@ import com.dwinovo.numen.api.agent.inbox.EventTypes;
 import com.dwinovo.numen.api.brain.CompanionLoops;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.event.NumenEvents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
@@ -71,10 +72,7 @@ public final class SurvivalSupplies {
         if (shortages.isEmpty()) {
             refresh(body, null);
         } else {
-            List<String> details = new ArrayList<>(shortages.size());
-            shortages.forEach((key, value) -> details.add(key.replace('_', ' ') + " " + value));
-            String message = "Survival supplies need attention. " + String.join(", ", details)
-                    + ". Restock or organize your inventory when safe.";
+            String message = message(shortages);
             EventQueue.Entry update = NumenEvents.entry(body.level().getServer().overworld().getDayTime(),
                     EVENT, shortages, message, System.currentTimeMillis(), false);
             if (!refresh(body, update) && (previousShortages == null
@@ -94,6 +92,7 @@ public final class SurvivalSupplies {
 
     static Map<String, String> shortages(List<ItemStack> carried, List<ItemStack> equipped) {
         var durability = new EnumMap<Gear, Long>(Gear.class);
+        Map<String, String> extras = new LinkedHashMap<>();
         double foodReserve = 0;
         int freeSlots = 0;
         boolean waterBucket = false;
@@ -101,33 +100,65 @@ public final class SurvivalSupplies {
             if (stack.isEmpty()) {
                 freeSlots++;
             } else {
-                addDurability(durability, stack);
+                addDurability(durability, extras, stack);
                 foodReserve += SurvivalFood.reservePoints(stack);
                 waterBucket |= stack.is(Items.WATER_BUCKET);
             }
         }
-        equipped.forEach(stack -> addDurability(durability, stack));
+        equipped.forEach(stack -> addDurability(durability, extras, stack));
 
         Map<String, String> shortages = new LinkedHashMap<>();
-        for (Gear gear : Gear.values()) {
-            long remaining = durability.getOrDefault(gear, 0L);
-            if (remaining < gear.minimum) {
-                shortages.put(gear.name().toLowerCase(Locale.ROOT) + "_durability", remaining + "/" + gear.minimum);
-            }
-        }
         if (foodReserve < MIN_FOOD_RESERVE) {
-            shortages.put("food_reserve", String.format(Locale.ROOT, "%.2f/%.0f FRP", foodReserve, MIN_FOOD_RESERVE));
+            shortages.put("food_reserve", foodReserve == 0 ? "missing" : "low");
         }
         if (!waterBucket) {
             shortages.put("water_bucket", "missing");
         }
+        for (Gear gear : Gear.values()) {
+            long remaining = durability.getOrDefault(gear, 0L);
+            if (remaining < gear.minimum) {
+                shortages.put(gear.name().toLowerCase(Locale.ROOT) + "_durability",
+                        remaining == 0 ? "missing" : Long.toString(remaining));
+            }
+        }
+        shortages.putAll(extras);
         if (freeSlots <= LOW_FREE_SLOTS) {
-            shortages.put("free_slots", freeSlots + " (organize at " + LOW_FREE_SLOTS + " or fewer)");
+            shortages.put("free_slots", Integer.toString(freeSlots));
         }
         return shortages;
     }
 
-    private static void addDurability(Map<Gear, Long> durability, ItemStack stack) {
+    static String message(Map<String, String> shortages) {
+        List<String> worn = new ArrayList<>();
+        List<String> missing = new ArrayList<>();
+        shortages.forEach((key, value) -> {
+            String name = switch (key) {
+                case "food_reserve" -> "food";
+                case "leggings_durability" -> "legging";
+                default -> key.replaceFirst("_durability$", "").replace('_', ' ');
+            };
+            if ("missing".equals(value)) {
+                missing.add(name);
+            } else if (key.endsWith("_durability")) {
+                for (String remaining : value.split(",")) {
+                    worn.add(name + " (" + remaining + ")");
+                }
+            }
+        });
+        StringBuilder result = new StringBuilder();
+        if (!worn.isEmpty()) result.append("Low durability: ").append(String.join(", ", worn)).append(". ");
+        if ("low".equals(shortages.get("food_reserve"))) result.append("Low food reserve. ");
+        if (!missing.isEmpty()) result.append("Missing ").append(String.join(", ", missing)).append(". ");
+        if (shortages.containsKey("free_slots")) {
+            result.append("Free slots: ").append(shortages.get("free_slots")).append(". Organize your inventory when safe. ");
+        }
+        if (!worn.isEmpty() || !missing.isEmpty() || shortages.containsKey("food_reserve")) {
+            result.append("Restock or repair when safe.");
+        }
+        return result.toString().stripTrailing();
+    }
+
+    private static void addDurability(Map<Gear, Long> durability, Map<String, String> extras, ItemStack stack) {
         long remaining = (long) Math.max(0, stack.getMaxDamage() - stack.getDamageValue()) * stack.getCount();
         if (remaining == 0) {
             return;
@@ -135,7 +166,14 @@ public final class SurvivalSupplies {
         for (Gear gear : Gear.values()) {
             if (gear.matches(stack)) {
                 durability.merge(gear, remaining, Long::sum);
+                return;
             }
+        }
+        if (stack.isDamageableItem() && remaining * 10 < stack.getMaxDamage()) {
+            var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+            String name = ("minecraft".equals(id.getNamespace()) ? id.getPath() : id.toString())
+                    .replaceAll("[^a-z0-9_]", "_");
+            extras.merge(name + "_durability", remaining + "/" + stack.getMaxDamage(), (a, b) -> a + "," + b);
         }
     }
 

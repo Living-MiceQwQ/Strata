@@ -12,9 +12,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(targets = "com.dwinovo.numen.task.chain.BreathChain", remap = false)
 abstract class NumenBreathMixin {
-    @Inject(method = "canRun", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "canRun", at = @At("HEAD"), cancellable = true)
     private void strata$budgetTimeToNavigate(NumenPlayer body, CallbackInfoReturnable<Boolean> callback) {
-        callback.setReturnValue(BreathRescue.of(body).canRun(body, callback.getReturnValue()));
+        callback.setReturnValue(BreathRescue.of(body).canRun(body));
     }
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)

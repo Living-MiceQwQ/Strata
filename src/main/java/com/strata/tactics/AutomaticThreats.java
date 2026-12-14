@@ -1,18 +1,14 @@
 package com.strata.tactics;
 
-import com.dwinovo.numen.api.agent.inbox.EventTypes;
 import com.dwinovo.numen.api.entity.NumenPlayer;
-import com.dwinovo.numen.api.event.NumenEvents;
 import com.dwinovo.numen.combat.Menace;
 import com.strata.StrataMod;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.CrossbowAttackMob;
-import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.entity.monster.Guardian;
 import net.minecraft.world.entity.monster.RangedAttackMob;
@@ -28,10 +24,8 @@ import net.minecraft.world.level.Level;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /** Tracks whether an automatic defense target can still make contact. */
@@ -48,13 +42,16 @@ public final class AutomaticThreats {
     private Level pursuitLevel;
     private long pursuitTick = Long.MIN_VALUE;
     private List<Mob> pursuers = List.of();
-    private final Set<UUID> lockedEndermen = new HashSet<>();
 
     private AutomaticThreats() {}
 
+    /** Armor-adjusted HP. Losing all pursuers still ends a retreat immediately. */
+    public static boolean lowHealth(double effectiveHealth, boolean fleeing) {
+        return fleeing ? effectiveHealth < 14 : effectiveHealth <= 8;
+    }
+
     public static boolean canDefendAgainst(NumenPlayer body, LivingEntity target) {
-        if (target instanceof Mob mob && (!isCandidate(body, mob) || forcesRetreat(body, mob)
-                || (mob instanceof EnderMan && !withinMeleeThreat(body, mob)))) {
+        if (target instanceof Mob mob && (!isCandidate(body, mob) || forcesRetreat(body, mob))) {
             return false;
         }
         return canEngage(body, target);
@@ -64,11 +61,12 @@ public final class AutomaticThreats {
         if (!mob.isAlive() || mob.level() != body.level() || targetOf(mob) != body) {
             return false;
         }
-        if (mob instanceof EnderMan) {
-            return true;
-        }
-        double distance = hasRangedAttack(mob) ? RANGED_DISTANCE : MELEE_DISTANCE;
-        return mob.distanceToSqr(body) <= distance * distance;
+        return inRange(hasRangedAttack(mob), mob.distanceToSqr(body));
+    }
+
+    static boolean inRange(boolean ranged, double distanceSquared) {
+        double radius = ranged ? RANGED_DISTANCE : MELEE_DISTANCE;
+        return distanceSquared <= radius * radius;
     }
 
     public static boolean withinMeleeThreat(NumenPlayer body, Mob mob) {
@@ -85,10 +83,10 @@ public final class AutomaticThreats {
 
     static boolean hasRangedDefense(NumenPlayer body) {
         var inventory = body.getInventory();
-        boolean bowsEnabled = VexRangedAttack.enabled(body);
+        boolean bowsEnabled = RangedSupport.enabled(body);
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             var item = inventory.getItem(slot);
-            if (ShieldGuard.usable(body, item) || (bowsEnabled && VexRangedAttack.usable(body, item))) {
+            if (ShieldGuard.usable(body, item) || (bowsEnabled && RangedSupport.usable(body, item))) {
                 return true;
             }
         }
@@ -100,29 +98,16 @@ public final class AutomaticThreats {
         if (state.pursuitLevel != body.level() || state.pursuitTick != body.level().getGameTime()) {
             var found = new ArrayList<Mob>();
             for (Mob mob : Menace.hostilesAround(body, RANGED_DISTANCE)) {
-                if (!(mob instanceof EnderMan) && isCandidate(body, mob) && canEngage(body, mob)) {
+                if (isCandidate(body, mob) && canEngage(body, mob)) {
                     found.add(mob);
                 }
             }
-            var endermen = body.level().getEntities(EntityType.ENDERMAN, mob -> isCandidate(body, mob));
-            state.noteEndermen(body, endermen);
-            found.addAll(endermen);
             found.sort(Comparator.comparingDouble(body::distanceToSqr));
             state.pursuers = List.copyOf(found);
             state.pursuitLevel = body.level();
             state.pursuitTick = body.level().getGameTime();
         }
         return state.pursuers;
-    }
-
-    private void noteEndermen(NumenPlayer body, List<? extends Mob> endermen) {
-        boolean distantLock = endermen.stream().anyMatch(mob -> !withinMeleeThreat(body, mob)
-                && !lockedEndermen.contains(mob.getUUID()));
-        lockedEndermen.clear();
-        endermen.forEach(mob -> lockedEndermen.add(mob.getUUID()));
-        if (distantLock) {
-            NumenEvents.emit(body, EventTypes.REFLEX, Map.of("reflex", "flee"), "An Enderman is targeting me.", false);
-        }
     }
 
     public static LivingEntity targetOf(Mob mob) {

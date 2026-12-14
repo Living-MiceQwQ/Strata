@@ -9,6 +9,8 @@ import com.strata.api.StrataVexApi;
 import com.strata.command.StrataCommands;
 import com.strata.event.StrataEvents;
 import com.strata.navigation.ClearanceTools;
+import com.strata.navigation.RouteAdvice;
+import com.strata.pickup.PickupNeeds;
 import com.strata.probe.DigProbeTask;
 import com.strata.probe.DigProbeTaskRecord;
 import com.strata.probe.ProbeTask;
@@ -75,6 +77,8 @@ final class StrataPlugin {
         numen.registerEventType("strata_probe", false);
         ClearanceTools.register(numen);
         SurvivalSupplies.register(numen);
+        PickupNeeds.register(numen);
+        RouteAdvice.register(numen);
         numen.contributeBodyState(ModelBody::describe);
 
         // Operator entry point: /numen strata probe

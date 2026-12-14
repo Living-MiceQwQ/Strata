@@ -84,6 +84,11 @@ dependencies {
     testRuntimeOnly "com.dwinovo.numen:numen-api-common-${project.minecraft_version}:${project.numen_version}:api"
 }
 
+// Navigation tests exercise the same mapped Numen planner used by the client.
+def numenPlanner = sourceSets.main.compileClasspath.filter { it.name.startsWith('numen-fabric-') }
+sourceSets.test.compileClasspath += numenPlanner
+sourceSets.test.runtimeClasspath += numenPlanner
+
 test {
     useJUnitPlatform()
 }

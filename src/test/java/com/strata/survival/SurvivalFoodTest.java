@@ -46,14 +46,17 @@ class SurvivalFoodTest {
     }
 
     @Test
-    void usesToxicFoodOnlyToAvoidStarvationAndReservesGoldenApples() {
+    void automaticMealsNeverPoisonAndOnlyUseRottenFleshAsALastResort() {
         var ordinaryFallback = new ItemStack(Items.ROTTEN_FLESH);
         var pufferfish = new ItemStack(Items.PUFFERFISH);
         var goldenApple = new ItemStack(Items.ENCHANTED_GOLDEN_APPLE);
 
         assertEquals(1, SurvivalFood.select(List.of(pufferfish, ordinaryFallback, goldenApple), 0, 0, true));
         assertEquals(-1, SurvivalFood.select(List.of(pufferfish, goldenApple), 12, 0, false));
-        assertEquals(0, SurvivalFood.select(List.of(pufferfish, goldenApple), 0, 0, true));
+        assertEquals(-1, SurvivalFood.select(List.of(pufferfish, goldenApple), 0, 0, true));
+        assertEquals(-1, SurvivalFood.select(List.of(new ItemStack(Items.SPIDER_EYE)), 0, 0, true));
+        assertEquals(-1, SurvivalFood.select(List.of(ordinaryFallback), 4, 0, false));
+        assertEquals(1, SurvivalFood.select(List.of(ordinaryFallback, new ItemStack(Items.BREAD)), 0, 0, true));
         assertEquals(-1, SurvivalFood.select(List.of(goldenApple), 0, 0, true));
         assertEquals(0, SurvivalFood.reservePoints(goldenApple));
     }

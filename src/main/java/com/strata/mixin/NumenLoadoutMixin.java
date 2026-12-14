@@ -3,7 +3,7 @@ package com.strata.mixin;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.combat.Loadout;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.monster.EnderMan;
+import com.strata.tactics.CombatTargets;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 import org.spongepowered.asm.mixin.injection.At;
@@ -18,9 +18,9 @@ abstract class NumenLoadoutMixin {
     }
 
     @Inject(method = "forTarget", at = @At("RETURN"), cancellable = true)
-    private static void strata$meleeOnlyAgainstEndermen(NumenPlayer body, Entity target,
+    private static void strata$meleeAgainstImmuneTargets(NumenPlayer body, Entity target,
                                                       CallbackInfoReturnable<Loadout> callback) {
-        if (target instanceof EnderMan && callback.getReturnValue().hasRanged()) {
+        if (CombatTargets.of(target) == CombatTargets.MELEE && callback.getReturnValue().hasRanged()) {
             callback.setReturnValue(strata$newLoadout(callback.getReturnValue().melee(), null));
         }
     }

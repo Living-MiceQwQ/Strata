@@ -11,7 +11,6 @@ import com.strata.tactics.RetreatTerrain;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
-import net.minecraft.world.entity.monster.EnderMan;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -40,14 +39,10 @@ abstract class NumenFleeMixin {
     @Inject(method = "mustBreakOff", at = @At("RETURN"), cancellable = true)
     private static void strata$retreatFromUnanswerableThreats(NumenPlayer body, CallbackInfoReturnable<Boolean> callback) {
         List<Mob> threats = AutomaticThreats.pursuers(body);
-        if (threats.stream().anyMatch(mob -> AutomaticThreats.forcesRetreat(body, mob))
-                || strata$preferShelter(body, threats) != null) {
+        if (threats.stream().anyMatch(mob -> AutomaticThreats.forcesRetreat(body, mob))) {
             callback.setReturnValue(true);
-        } else if (!threats.isEmpty() && threats.stream().allMatch(mob -> strata$distantEnderman(body, mob))) {
-            // Track a distant Enderman without abandoning work or picking a random direction.
-            callback.setReturnValue(false);
         } else if (!threats.isEmpty() && !Menace.outmatched(body)
-                && threats.stream().allMatch(mob -> AutomaticThreats.hasRangedAttack(mob) || strata$distantEnderman(body, mob))) {
+                && threats.stream().allMatch(AutomaticThreats::hasRangedAttack)) {
             callback.setReturnValue(false);
         }
     }
@@ -55,12 +50,11 @@ abstract class NumenFleeMixin {
     @ModifyExpressionValue(method = "canRun", at = @At(value = "INVOKE",
             target = "Lcom/dwinovo/numen/task/chain/FleeChain;mustBreakOff(Lcom/dwinovo/numen/api/entity/NumenPlayer;)Z"))
     private boolean strata$finishAlertRetreat(boolean beaten, NumenPlayer body) {
-        if (!fleeing) {
-            return beaten;
+        if (beaten || AutomaticThreats.lowHealth(Menace.effectiveHealth(body), fleeing)) {
+            return true;
         }
-        boolean lowHealth = Menace.outmatched(body);
-        return beaten || strata$pursuedBy.stream().anyMatch(mob -> strata$stillPursuing(body, mob)
-                && (lowHealth || AutomaticThreats.unansweredRangedThreat(body, mob)));
+        return fleeing && strata$pursuedBy.stream().anyMatch(mob -> strata$stillPursuing(body, mob)
+                && AutomaticThreats.unansweredRangedThreat(body, mob));
     }
 
     @ModifyExpressionValue(method = "canRun", at = @At(value = "INVOKE", remap = true,
@@ -88,9 +82,8 @@ abstract class NumenFleeMixin {
                 return waterGoal;
             }
         }
-        BlockPos shelter = strata$preferShelter(body, threats);
-        strata$preciseHaven = shelter != null;
-        return shelter != null ? shelter : Haven.awayFrom(body, nearby);
+        strata$preciseHaven = false;
+        return Haven.awayFrom(body, nearby);
     }
 
     @ModifyConstant(method = "tick", constant = @Constant(doubleValue = 2.0))
@@ -112,20 +105,9 @@ abstract class NumenFleeMixin {
 
     @Unique
     private static boolean strata$stillPursuing(NumenPlayer body, Mob mob) {
-        return !(mob instanceof EnderMan) && mob.isAlive() && mob.level() == body.level()
+        return mob.isAlive() && mob.level() == body.level()
                 && mob.distanceToSqr(body) <= Menace.FLEE_DISTANCE * Menace.FLEE_DISTANCE
                 && AutomaticThreats.targetOf(mob) == body && AutomaticThreats.canEngage(body, mob);
-    }
-
-    @Unique
-    private static BlockPos strata$preferShelter(NumenPlayer body, List<Mob> threats) {
-        return !threats.isEmpty() && threats.stream().allMatch(mob -> strata$distantEnderman(body, mob))
-                ? RetreatTerrain.endermanShelter(body) : null;
-    }
-
-    @Unique
-    private static boolean strata$distantEnderman(NumenPlayer body, Mob mob) {
-        return mob instanceof EnderMan && !AutomaticThreats.withinMeleeThreat(body, mob);
     }
 
     @ModifyArg(method = "done", at = @At(value = "INVOKE",

@@ -2,200 +2,312 @@ package com.strata.navigation;
 
 import com.dwinovo.numen.api.agent.inbox.EventTypes;
 import com.dwinovo.numen.api.entity.Controls;
-import com.dwinovo.numen.api.entity.DigTime;
-import com.dwinovo.numen.api.entity.Hotbar;
 import com.dwinovo.numen.api.entity.Mouse;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.event.NumenEvents;
 import com.dwinovo.numen.api.permission.Action;
 import com.dwinovo.numen.api.permission.Permission;
 import com.dwinovo.numen.api.task.Task;
-import com.dwinovo.numen.nav.CompanionPorts;
 import com.dwinovo.numen.nav.Trip;
-import com.dwinovo.numen.pathing.api.PlanQuery;
-import com.dwinovo.numen.pathing.api.Planning;
 import com.dwinovo.numen.pathing.api.Snapshots;
-import com.dwinovo.numen.pathing.plan.Breath;
-import com.dwinovo.numen.pathing.plan.Stance;
-import com.dwinovo.numen.pathing.plan.Threats;
-import com.dwinovo.numen.pathing.plan.WorldView;
-import com.dwinovo.numen.pathing.search.Goal;
 import com.dwinovo.numen.pathing.search.Route;
-import com.dwinovo.numen.pathing.spec.RouteSpec;
-import com.dwinovo.numen.pathing.world.Kinematics;
-import com.dwinovo.numen.permission.Verdict;
 import com.strata.StrataMod;
-import it.unimi.dsi.fastutil.longs.LongSet;
+import com.strata.navigation.BreathBudget.Strategy;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IceBlock;
+import net.minecraft.world.level.block.InfestedBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 
-/** Finds and follows a collision-free swimming route while Numen's breath reflex owns the body. */
+/** The oxygen reflex owns movement and both hands until it reaches air and restores the supply. */
 public final class BreathRescue {
-    private static final int RADIUS = 16;
-    private static final int SEARCH_BUDGET = 6_000;
-    private static final int SEARCH_INTERVAL = 16;
     private static final int STALL_TICKS = 24;
-    private static final int MAX_TRAIL = 96;
+    private static final int MAX_TRAIL = 128;
     private static final double ARRIVAL = 0.10;
     private static final double TURN_TOLERANCE = 0.015;
     private static final double EPSILON = 0.0001;
-    private static final RouteSpec ESCAPE_SPEC = RouteSpec.defaults().edit().consent(false).build();
+    private static final double NONE = Double.POSITIVE_INFINITY;
 
-    private enum RouteKind { SURFACE, TRAIL, SEARCH }
+    private record Path(List<Vec3> steps, double ticks) {}
+    private record DoorPlan(BlockPos lower, Path path, DoorCraft craft) {
+        double ticks() {
+            return path.ticks() + 6 + (craft == null ? 0 : craft.ticks());
+        }
+    }
+    private record Hole(BlockPos roof, BlockState state, Vec3 air, DoorSupport.Tool tool, double ticks) {}
 
+    private final AirSearch search = new AirSearch();
     private final List<Vec3> trail = new ArrayList<>();
+    private final EnumSet<Strategy> failed = EnumSet.noneOf(Strategy.class);
     private Level trailLevel;
-    private BlockPos searchedFrom;
-    private long searchedAt;
-    private boolean capped;
     private boolean surfacing;
-    private boolean trailStalled;
-    private BlockPos stalledColumn;
-    private RouteKind routeKind;
+    private boolean reportedBlocked;
+    private boolean recovering;
+    private Strategy action;
     private List<Vec3> route = List.of();
     private int next;
     private long progressedAt;
-    private double closest = Double.POSITIVE_INFINITY;
-    private BlockPos digging;
-    private Planning alternate;
-    private long searchAgainAt;
-    private boolean reportedBlocked;
+    private double closest = NONE;
+    private long retryAt;
+    private long fallbackCheck;
+    private double fallbackTicks = NONE;
+    private Hole hole;
+    private DoorPlan plan;
+    private DoorSupport door;
+    private int workTicks;
 
     public static BreathRescue of(NumenPlayer body) {
         return body.state(BreathRescue.class, BreathRescue::new);
     }
 
-    public boolean canRun(NumenPlayer body, boolean nativeDecision) {
+    public boolean canRun(NumenPlayer body) {
         boolean submerged = body.isEyeInFluid(FluidTags.WATER);
         observe(body, submerged);
+        if (recovering) return true;
         if (!submerged) {
-            if (surfacing && body.getAirSupply() < body.getMaxAirSupply()) {
+            search.clear();
+            if (!surfacing) return false;
+            if (body.getAirSupply() < body.getMaxAirSupply()) return true;
+            if (door != null && door.intact(body)) {
+                recovering = true;
                 return true;
             }
-            if (surfacing) {
-                report(body, "I reached air and caught my breath.");
+            reset();
+            return false;
+        }
+        if (!surfacing) {
+            Trip trip = Trip.current(body);
+            if (PlannedWater.active(body) || (trip != null && trip.plannedDive())) {
+                search.clear();
+                return false;
             }
-            resetRoute();
-            return nativeDecision;
         }
-        if (surfacing || nativeDecision) {
-            return true;
-        }
-        Trip trip = Trip.current(body);
-        if (trip != null && trip.plannedDive()) {
+        var budget = budget(body);
+        if (!Double.isFinite(budget.remaining())) {
+            reset();
             return false;
         }
-        checkNearbyAir(body, false);
-        if (!capped) {
-            return false;
+        search.refresh(body);
+        if (surfacing) return true;
+        // Never stand idle on an asynchronous search when the time left is critical.
+        if (!search.checked()) return budget.mustSurface(0);
+        long now = body.level().getGameTime();
+        if (search.ticks() == NONE && now >= fallbackCheck) {
+            // No open air. A reusable shelter is itself a breathing route, not cause to keep
+            // placing and breaking the same door on every return to full oxygen.
+            fallbackTicks = alternativeTicks(body);
+            fallbackCheck = now + AirSearch.INTERVAL;
         }
-        Breath air = Snapshots.breath(body);
-        double swim = route.isEmpty() ? 12 * 20 : 12 + length(body.position(), route) * Snapshots.swimTicksPerBlock(body) * 1.4;
-        return !air.lasts(air.after(air.now(), true, swim));
+        return budget.mustSurface(search.ticks(), fallbackTicks);
+    }
+
+    private static BreathBudget budget(NumenPlayer body) {
+        return new BreathBudget(Snapshots.breath(body).now().left());
     }
 
     public void tick(NumenPlayer body) {
-        boolean wet = body.isEyeInFluid(FluidTags.WATER);
         body.controls().releaseAll();
-        if (!wet) {
-            cancelSearch();
-            stopDigging(body);
-            if (!body.onGround() || body.isInWater()) {
-                body.controls().press(Controls.Key.JUMP);
-            }
+        if (recovering) {
+            var result = door.recover(body);
+            if (result == DoorSupport.Result.RUNNING) return;
+            if (result == DoorSupport.Result.FAILED) report(body, "I caught my breath but could not recover my door.");
+            reset();
             return;
         }
-
+        if (!body.isEyeInFluid(FluidTags.WATER)) {
+            if (hole != null) body.mouse().release();
+            if (door == null && body.isInWater()) body.controls().press(Controls.Key.JUMP);
+            return;
+        }
         if (!surfacing) {
-            checkNearbyAir(body, true);
             surfacing = true;
-            logRoute(body);
+            body.mouse().release();
         }
-        if (followRoute(body)) {
-            return;
+        if (action == null) {
+            long now = body.level().getGameTime();
+            if (now < retryAt) return;
+            choose(body);
+            if (action == null) {
+                failed.clear();
+                retryAt = now + AirSearch.INTERVAL;
+                if (!reportedBlocked) {
+                    report(body, "I cannot find a reachable air pocket or make one here.");
+                    reportedBlocked = true;
+                }
+                return;
+            }
+            StrataMod.LOG.info("[strata-breath] {} {} air={} steps={}", body.getScoreboardName(), action,
+                    body.getAirSupply(), route.size());
         }
-        checkNearbyAir(body, false);
-        if (followRoute(body) || (digging != null && tryAirHole(body))) {
-            return;
-        }
-        stopDigging(body);
-        if (searchOtherAir(body) || tryAirHole(body)) {
-            return;
-        }
-        if (!reportedBlocked) {
-            report(body, "My search for a reachable air pocket failed.");
-            reportedBlocked = true;
+        boolean running = switch (action) {
+            case SWIM, TRAIL -> follow(body);
+            case DOOR, CRAFT -> useDoor(body);
+            case DIG -> openHole(body);
+        };
+        if (!running) {
+            body.mouse().release();
+            failed.add(action);
+            clearAction();
         }
     }
 
-    private boolean followRoute(NumenPlayer body) {
-        if (route.isEmpty()) {
-            return false;
+    private void choose(NumenPlayer body) {
+        BreathBudget budget = budget(body);
+        Path swim = failed.contains(Strategy.SWIM) ? null : naturalRoute(body);
+        double swimTicks = swim == null ? NONE : swim.ticks;
+        if (swim != null && swimTicks <= budget.remaining()) {
+            action = Strategy.SWIM;
+            begin(body, swim.steps);
+            return;
         }
-        long now = body.level().getGameTime();
-        Vec3 feet = body.position();
-        // At an elbow, wait until the next leg is clear from the actual position.
-        while (next + 1 < route.size() && closeTo(feet, route.get(next))
-                && clear(body, feet, route.get(next + 1), null)) {
-            next++;
-            closest = Double.POSITIVE_INFINITY;
+        boolean carried = DoorSupport.hasDoor(body);
+        if (carried && !failed.contains(Strategy.DOOR)) plan = doorPlan(body, false);
+        Path back = failed.contains(Strategy.TRAIL) ? null : backtrack(body);
+        hole = failed.contains(Strategy.DIG) ? null : airHole(body);
+        double doorTicks = plan == null ? NONE : plan.ticks();
+        double backTicks = back == null ? NONE : back.ticks;
+        double digTicks = hole == null ? NONE : hole.ticks;
+        if (!carried && !failed.contains(Strategy.CRAFT)
+                && Math.min(backTicks, digTicks) > budget.remaining()) plan = doorPlan(body, true);
+
+        action = budget.choose(swimTicks, doorTicks, backTicks, digTicks,
+                plan == null || plan.craft == null ? NONE : plan.ticks());
+        if (action == null) return;
+        switch (action) {
+            case SWIM -> begin(body, swim.steps);
+            case TRAIL -> begin(body, back.steps);
+            case DIG -> {
+                body.hotbar().hold(hole.tool.slot());
+                workTicks = hole.tool.ticks() + 16;
+            }
+            case DOOR, CRAFT -> {
+                door = new DoorSupport(plan.lower);
+                begin(body, plan.path.steps);
+                workTicks = plan.craft == null ? 0 : plan.craft.ticks() + 8;
+            }
         }
-        Vec3 target = route.get(next);
-        double left = feet.distanceTo(target);
-        if (left < closest - 0.025) {
-            closest = left;
-            progressedAt = now;
+    }
+
+    private double alternativeTicks(NumenPlayer body) {
+        boolean carrying = DoorSupport.hasDoor(body);
+        DoorPlan site = carrying ? doorPlan(body, false) : null;
+        if (site != null) return site.ticks();
+        Path back = backtrack(body);
+        if (back != null) return back.ticks();
+        Hole hole = airHole(body);
+        if (hole != null) return hole.ticks();
+        site = carrying ? null : doorPlan(body, true);
+        return site == null ? NONE : site.ticks();
+    }
+
+    private static DoorPlan doorPlan(NumenPlayer body, boolean craft) {
+        if (craft && DoorMaterials.plan(body.getInventory().getNonEquipmentItems(), true) == null) return null;
+        double pace = Snapshots.swimTicksPerBlock(body);
+        Vec3 from = body.position();
+        int checked = 0;
+        for (var at : BlockPos.withinManhattan(body.blockPosition(), 8, 16, 8)) {
+            if (craft ? !DoorSupport.site(body, at) : !DoorSupport.canPlace(body, at)) continue;
+            if (!body.level().getFluidState(at).is(FluidTags.WATER)) continue;
+            Vec3 feet = Vec3.atBottomCenterOf(at);
+            var path = checkedRoute(body, List.of(feet));
+            if (path.isEmpty()) continue;
+            DoorCraft work = craft ? DoorCraft.plan(body, at, feet) : null;
+            if (craft && work == null) {
+                if (++checked == 8) return null;
+                continue;
+            }
+            return new DoorPlan(at.immutable(), new Path(path, length(from, path) * pace), work);
         }
-        if (now - progressedAt < STALL_TICKS && clear(body, feet, target, null)) {
-            stopDigging(body);
-            steer(body, feet, target, closeTo(feet, target) ? TURN_TOLERANCE : ARRIVAL);
+        return null;
+    }
+
+    private boolean useDoor(NumenPlayer body) {
+        if (door.intact(body)) {
+            if (body.level().getGameTime() - progressedAt > STALL_TICKS) return false;
+            steer(body, body.position(), DoorSupport.inside(body.level(), plan.lower), TURN_TOLERANCE);
             return true;
         }
-        trailStalled |= routeKind == RouteKind.TRAIL;
-        if (routeKind == RouteKind.SURFACE) {
-            stalledColumn = body.blockPosition();
+        Vec3 feet = Vec3.atBottomCenterOf(plan.lower);
+        if (!closeTo(body.position(), feet)) return follow(body);
+        if (action == Strategy.CRAFT) {
+            if (--workTicks < 0 || budget(body).remaining() < 1) return false;
+            switch (plan.craft.tick(body)) {
+                case RUNNING -> { return true; }
+                case FAILED -> { return false; }
+                case DONE -> action = Strategy.DOOR;
+            }
         }
-        setRoute(body, List.of(), null);
-        searchedFrom = null;
-        return false;
+        var placed = door.place(body);
+        if (placed == DoorSupport.Result.DONE) progressedAt = body.level().getGameTime();
+        return placed != DoorSupport.Result.FAILED;
+    }
+
+    private void begin(NumenPlayer body, List<Vec3> path) {
+        route = path;
+        next = 0;
+        closest = NONE;
+        progressedAt = body.level().getGameTime();
+    }
+
+    private boolean follow(NumenPlayer body) {
+        if (route.isEmpty()) return false;
+        Vec3 from = body.position();
+        while (next + 1 < route.size() && (closeTo(from, route.get(next))
+                || clear(body, from, route.get(next + 1), null))) {
+            next++;
+            closest = NONE;
+        }
+        Vec3 target = route.get(next);
+        long now = body.level().getGameTime();
+        double left = target.distanceTo(from);
+        if (left < closest - 0.025) {
+            progressedAt = now;
+            closest = left;
+        }
+        if (now - progressedAt >= STALL_TICKS || !clear(body, from, target, null)) return false;
+        steer(body, from, target, closeTo(from, target) ? TURN_TOLERANCE : ARRIVAL);
+        return true;
     }
 
     public void stop(NumenPlayer body, Task.StopReason reason) {
-        stopDigging(body);
-        cancelSearch();
-        searchedFrom = null;
+        if (hole != null || recovering) body.mouse().release();
+        search.clear();
         if (reason == Task.StopReason.BODY_GONE) {
             trail.clear();
-            resetRoute();
+            reset();
         }
     }
 
-    private void resetRoute() {
-        cancelSearch();
-        surfacing = false;
-        capped = false;
-        trailStalled = false;
-        stalledColumn = null;
-        searchedFrom = null;
-        searchAgainAt = 0;
-        reportedBlocked = false;
-        routeKind = null;
+    private void clearAction() {
+        action = null;
+        hole = null;
+        plan = null;
+        door = null;
         route = List.of();
-        next = 0;
+    }
+
+    private void reset() {
+        clearAction();
+        search.clear();
+        failed.clear();
+        surfacing = false;
+        recovering = false;
+        retryAt = 0;
+        fallbackCheck = 0;
+        fallbackTicks = NONE;
+        reportedBlocked = false;
     }
 
     private void observe(NumenPlayer body, boolean submerged) {
@@ -203,7 +315,7 @@ public final class BreathRescue {
         if (trailLevel != body.level()) {
             trailLevel = body.level();
             trail.clear();
-            resetRoute();
+            reset();
         }
         if (!submerged) {
             if (breathable(body, feet)) {
@@ -222,38 +334,32 @@ public final class BreathRescue {
         }
     }
 
-    private void checkNearbyAir(NumenPlayer body, boolean force) {
-        if (!force && alternate != null) {
-            return;
-        }
-        BlockPos eye = BlockPos.containing(body.getEyePosition());
-        long now = body.level().getGameTime();
-        if (!force && eye.equals(searchedFrom) && now - searchedAt < SEARCH_INTERVAL) {
-            return;
-        }
-        searchedFrom = eye;
-        searchedAt = now;
-        Vec3 above = surfaceAbove(body, eye);
-        capped = above == null;
-        if (!capped && (stalledColumn == null || stalledColumn.getX() != eye.getX() || stalledColumn.getZ() != eye.getZ())) {
-            setRoute(body, List.of(above), RouteKind.SURFACE);
-        } else if (!trailStalled) {
-            setRoute(body, backtrack(body), RouteKind.TRAIL);
-        }
-        if (surfacing && !route.isEmpty()) {
-            logRoute(body);
-        }
+    private Path naturalRoute(NumenPlayer body) {
+        Vec3 feet = body.position();
+        double pace = Snapshots.swimTicksPerBlock(body);
+        Vec3 above = surfaceAbove(body, BlockPos.containing(body.getEyePosition()));
+        Path direct = above == null ? null : new Path(List.of(above), feet.distanceTo(above) * pace);
+        Route cached = search.cached();
+        if (cached == null) return direct;
+        List<Vec3> waypoints = cached.legs().stream().map(leg -> {
+            var move = leg.maneuver();
+            return new Vec3(move.to().getX() + 0.5, move.landing().feetY(), move.to().getZ() + 0.5);
+        }).toList();
+        if (waypoints.isEmpty()) waypoints = List.of(Vec3.atBottomCenterOf(cached.end()));
+        List<Vec3> checked = checkedRoute(body, waypoints);
+        if (checked.isEmpty() || !breathable(body, checked.getLast())) return direct;
+        double ticks = cached.legs().stream().mapToDouble(Route.Leg::ticks).sum();
+        if (direct != null && ticks >= direct.ticks) return direct;
+        return new Path(checked, ticks);
     }
 
-    private void setRoute(NumenPlayer body, List<Vec3> path, RouteKind kind) {
-        route = path;
-        routeKind = kind;
-        next = 0;
-        progressedAt = body.level().getGameTime();
-        closest = Double.POSITIVE_INFINITY;
+    private Path backtrack(NumenPlayer body) {
+        if (trail.isEmpty() || !breathable(body, trail.getFirst())) return null;
+        List<Vec3> path = checkedRoute(body, trail.reversed());
+        return path.isEmpty() ? null : new Path(path, length(body.position(), path) * Snapshots.swimTicksPerBlock(body));
     }
 
-    private static Vec3 surfaceAbove(NumenPlayer body, BlockPos eye) {
+    static Vec3 surfaceAbove(NumenPlayer body, BlockPos eye) {
         Level level = body.level();
         Vec3 feet = body.position();
         BlockPos.MutableBlockPos cell = eye.mutable();
@@ -266,46 +372,6 @@ public final class BreathRescue {
             }
         }
         return null;
-    }
-
-    private boolean searchOtherAir(NumenPlayer body) {
-        long now = body.level().getGameTime();
-        if (alternate == null) {
-            if (now < searchAgainAt) {
-                return false;
-            }
-            var goal = new AirPocket(body.blockPosition(), body.getEyeHeight());
-            alternate = CompanionPorts.navigator(body, Threats.NONE, List.of())
-                    .plan(new PlanQuery(goal, ESCAPE_SPEC, SEARCH_BUDGET));
-        }
-        var result = alternate.poll();
-        if (result == null) {
-            return true;
-        }
-        alternate = null;
-        searchAgainAt = now + SEARCH_INTERVAL;
-        Route found = result.route();
-        if (found == null || found.legs().isEmpty()) {
-            return false;
-        }
-        List<Vec3> waypoints = found.legs().stream().map(leg -> {
-            var move = leg.maneuver();
-            return new Vec3(move.to().getX() + 0.5, move.landing().feetY(), move.to().getZ() + 0.5);
-        }).toList();
-        List<Vec3> path = checkedRoute(body, waypoints);
-        if (path.isEmpty() || !breathable(body, path.getLast())) {
-            return false;
-        }
-        setRoute(body, path, RouteKind.SEARCH);
-        logRoute(body);
-        return followRoute(body);
-    }
-
-    private List<Vec3> backtrack(NumenPlayer body) {
-        if (trail.isEmpty() || !breathable(body, trail.getFirst())) {
-            return List.of();
-        }
-        return checkedRoute(body, trail.reversed());
     }
 
     private static List<Vec3> checkedRoute(NumenPlayer body, List<Vec3> waypoints) {
@@ -324,39 +390,6 @@ public final class BreathRescue {
         NumenEvents.emit(body, EventTypes.REFLEX, Map.of("reflex", "breath"), message, false);
     }
 
-    private void logRoute(NumenPlayer body) {
-        if (!route.isEmpty()) {
-            StrataMod.LOG.info("[strata-breath] {} seeking air via {} ({} waypoints)",
-                    body.getScoreboardName(), routeKind, route.size());
-        }
-    }
-
-    private void cancelSearch() {
-        if (alternate != null) {
-            alternate.cancel();
-            alternate = null;
-        }
-    }
-
-    private record AirPocket(BlockPos origin, double eyeHeight) implements Goal {
-        @Override
-        public boolean contains(int x, int y, int z, Stance stance) {
-            return stance != null && Math.abs(x - origin.getX()) <= RADIUS && Math.abs(y - origin.getY()) <= RADIUS
-                    && Math.abs(z - origin.getZ()) <= RADIUS;
-        }
-
-        @Override
-        public double arrival(WorldView world, int x, int y, int z, Stance stance) {
-            Vec3 eye = new Vec3(x + 0.5, stance.feetY() + eyeHeight - ARRIVAL, z + 0.5);
-            return breathable(world, eye) ? 0 : Double.POSITIVE_INFINITY;
-        }
-
-        @Override public double estimate(int x, int y, int z, Kinematics.Pace pace) { return 0; }
-        @Override public LongSet endCells() { return null; }
-        @Override public Heights heights() { return null; }
-        @Override public Anchor anchor(Vec3 from) { return null; }
-    }
-
     private static boolean breathable(NumenPlayer body, Vec3 feet) {
         // Require a little room above the surface so a small overshoot cannot end the breath early.
         Vec3 eye = feet.add(0, body.getEyeHeight() - ARRIVAL, 0);
@@ -364,13 +397,7 @@ public final class BreathRescue {
         if (!loaded(body.level(), pos)) {
             return false;
         }
-        return breathable(body.level(), eye);
-    }
-
-    private static boolean breathable(BlockGetter level, Vec3 eye) {
-        BlockPos pos = BlockPos.containing(eye);
-        FluidState fluid = level.getFluidState(pos);
-        return fluid.isEmpty() || fluid.is(FluidTags.WATER) && eye.y >= pos.getY() + fluid.getHeight(level, pos);
+        return AirSearch.breathable(body.level(), eye);
     }
 
     private static boolean clear(NumenPlayer body, Vec3 from, Vec3 to, BlockPos removed) {
@@ -410,7 +437,7 @@ public final class BreathRescue {
         return Math.abs(from.y - to.y) <= ARRIVAL && to.subtract(from).horizontalDistance() <= ARRIVAL;
     }
 
-    private static void steer(NumenPlayer body, Vec3 from, Vec3 target, double tolerance) {
+    static void steer(NumenPlayer body, Vec3 from, Vec3 target, double tolerance) {
         Vec3 error = target.subtract(from);
         if (error.horizontalDistance() > tolerance) {
             body.look().faceToward(target.x, target.z);
@@ -420,88 +447,50 @@ public final class BreathRescue {
         body.controls().set(Controls.Key.SNEAK, error.y < -tolerance);
     }
 
-    private boolean tryAirHole(NumenPlayer body) {
+    private static Hole airHole(NumenPlayer body) {
         Level level = body.level();
         BlockPos roof = BlockPos.containing(body.getEyePosition()).above();
         while (roof.getY() - body.getEyeY() <= body.blockInteractionRange()
                 && level.getFluidState(roof).is(FluidTags.WATER)) {
             roof = roof.above();
         }
-        if (roof.getY() - body.getEyeY() > body.blockInteractionRange()) {
-            return false;
-        }
+        if (roof.getY() - body.getEyeY() > body.blockInteractionRange()) return null;
         BlockState state = level.getBlockState(roof);
         if (state.getCollisionShape(level, roof).isEmpty() || !state.getFluidState().isEmpty()
-                || !level.getFluidState(roof.above()).isEmpty() || state.getDestroySpeed(level, roof) < 0) {
-            return false;
-        }
+                || !level.getFluidState(roof.above()).isEmpty() || state.getDestroySpeed(level, roof) < 0
+                || state.getBlock() instanceof IceBlock || state.getBlock() instanceof InfestedBlock) return null;
         for (Direction side : Direction.Plane.HORIZONTAL) {
-            if (!level.getFluidState(roof.relative(side)).isEmpty()) {
-                return false;
-            }
+            var neighbor = roof.relative(side);
+            if (!loaded(level, neighbor) || !level.getFluidState(neighbor).isEmpty()) return null;
         }
         Vec3 feet = body.position();
-        Vec3 exposed = new Vec3(feet.x, roof.getY() + 0.2 - body.getEyeHeight(), feet.z);
+        Vec3 exposed = new Vec3(feet.x, roof.getY() + 0.25 - body.getEyeHeight(), feet.z);
         if (!clear(body, feet, exposed, roof)
                 || UnstableEdits.releasesGravityBlock(level, roof, Blocks.AIR.defaultBlockState())
                 || UnstableEdits.bearsStalactite(level, roof)
-                || Permission.judge(body, Action.breakBlock(roof, state)).kind() != Verdict.Kind.ALLOW) {
-            return false;
-        }
-        if (!roof.equals(digging)) {
-            int riseTicks = Mth.ceil(Math.max(0, exposed.y - feet.y) * Snapshots.swimTicksPerBlock(body));
-            int available = (int) Math.min(12 * 20, Snapshots.breath(body).now().left()) - 16 - riseTicks;
-            if (available < 1 || !equipForHole(body, state, available)) {
-                return false;
-            }
-        }
-        body.look().at(Vec3.atCenterOf(roof));
-        if (body.mouse().on(roof) == null) {
-            return false;
-        }
-        digging = roof;
-        Mouse.Strike strike = body.mouse().dig();
-        if (strike instanceof Mouse.Strike.Refused || strike instanceof Mouse.Strike.Missed) {
-            stopDigging(body);
-            return false;
-        }
-        if (level.getBlockState(roof) != state) {
-            stalledColumn = null;
-            searchedFrom = null;
-        }
-        return true;
+                || !Permission.judge(body, Action.breakBlock(roof, state)).allowed()) return null;
+        var tool = DoorSupport.bestTool(body, state);
+        if (tool.ticks() == Integer.MAX_VALUE) return null;
+        double rise = Math.max(0, exposed.y - feet.y) * Snapshots.swimTicksPerBlock(body);
+        return new Hole(roof, state, exposed, tool, tool.ticks() + rise + 2);
     }
 
-    private static boolean equipForHole(NumenPlayer body, BlockState state, int available) {
-        DigTime.Mining mining = DigTime.Mining.of(body);
-        int best = DigTime.ticks(mining, body.isCreative(), body.getMainHandItem(), state, true, body.onGround());
-        int slot = body.getInventory().getSelectedSlot();
-        var items = body.getInventory().getNonEquipmentItems();
-        for (int i = 0; i < items.size(); i++) {
-            int cost = DigTime.ticks(mining, body.isCreative(), items.get(i), state, true, body.onGround());
-            if (cost < best) {
-                best = cost;
-                slot = i;
-            }
-        }
-        ItemStack offhand = body.getOffhandItem();
-        int offhandCost = DigTime.ticks(mining, body.isCreative(), offhand, state, true, body.onGround());
-        if (offhandCost < best) {
-            best = offhandCost;
-            slot = Hotbar.OFFHAND;
-        }
-        if (best > available) {
-            return false;
-        }
-        body.hotbar().hold(slot);
-        return true;
-    }
-
-    private void stopDigging(NumenPlayer body) {
-        if (digging != null) {
+    private boolean openHole(NumenPlayer body) {
+        if (!route.isEmpty()) return follow(body);
+        var state = body.level().getBlockState(hole.roof);
+        if (state != hole.state) {
             body.mouse().release();
-            digging = null;
+            if (!state.isAir()) return false;
+            if (route.isEmpty()) begin(body, List.of(hole.air));
+            return follow(body);
         }
+        if (--workTicks < 0) return false;
+        // Leaving the floor multiplies the underwater break time by five.
+        body.controls().set(Controls.Key.JUMP, false);
+        body.look().at(Vec3.atCenterOf(hole.roof));
+        if (body.mouse().on(hole.roof) == null) return false;
+        Mouse.Strike strike = body.mouse().dig();
+        return !(strike instanceof Mouse.Strike.Refused || strike instanceof Mouse.Strike.Missed);
     }
 
     private static double length(Vec3 from, List<Vec3> route) {

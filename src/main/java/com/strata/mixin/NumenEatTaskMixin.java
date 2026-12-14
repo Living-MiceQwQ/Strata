@@ -4,6 +4,7 @@ import com.dwinovo.numen.FailureType;
 import com.dwinovo.numen.PlayerInv;
 import com.dwinovo.numen.api.entity.Hotbar;
 import com.dwinovo.numen.api.entity.NumenPlayer;
+import com.strata.survival.SurvivalFood;
 import com.dwinovo.numen.api.entity.Stacks;
 import com.dwinovo.numen.api.task.TaskState;
 import com.dwinovo.numen.task.base.AbstractCompanionTask;
@@ -82,6 +83,9 @@ abstract class NumenEatTaskMixin extends AbstractCompanionTask<EatItemTaskRecord
         var food = held.get(DataComponents.FOOD);
         if (!held.is(r.item) || food == null) {
             return strata$refused("Could not hold " + r.label + " in the main hand.");
+        }
+        if (!SurvivalFood.safeToEat(player, held)) {
+            return strata$refused("Avoiding unsafe food: " + r.label + ".");
         }
         if (!player.canEat(food.canAlwaysEat())) {
             return strata$refused("Already full. Kept the " + r.label + ".");

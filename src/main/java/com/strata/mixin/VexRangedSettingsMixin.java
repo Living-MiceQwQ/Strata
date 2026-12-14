@@ -2,7 +2,7 @@ package com.strata.mixin;
 
 import com.strata.tactics.TacticalSettings;
 import com.strata.tactics.VexBodyControl;
-import net.minecraft.world.entity.monster.EnderMan;
+import com.strata.tactics.CombatTargets;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -15,8 +15,16 @@ abstract class VexRangedSettingsMixin {
     @Inject(method = "useBows", at = @At("HEAD"), cancellable = true)
     private void strata$useBows(CallbackInfoReturnable<Boolean> callback) {
         VexBodyControl control = VexBodyControl.active();
-        if (control != null && (!TacticalSettings.rangedEnabled() || control.target() instanceof EnderMan)) {
+        if (control != null && (!TacticalSettings.rangedEnabled() || CombatTargets.of(control.target()) == CombatTargets.MELEE)) {
             callback.setReturnValue(false);
+        }
+    }
+
+    @Inject(method = "useScaffolding", at = @At("HEAD"), cancellable = true)
+    private void strata$combatBuilding(CallbackInfoReturnable<Boolean> callback) {
+        VexBodyControl control = VexBodyControl.active();
+        if (control != null && control.target() != null && !control.handsOnly()) {
+            callback.setReturnValue(true);
         }
     }
 }

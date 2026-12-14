@@ -16,7 +16,9 @@ import com.strata.tactics.VexOrderRecord;
 import com.strata.tactics.VexOrderTask.Outcome;
 import com.strata.tactics.VexTargeting;
 import com.strata.task.StrataTasks;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -32,15 +34,17 @@ public final class StrataVexApi {
         return List.copyOf(functions);
     }
 
-    public record Attack(@Doc("A living entity from numen.scan.entities.") EntityRef target) {}
+    public record Attack(@Doc("A living entity or End crystal from numen.scan.entities.") EntityRef target) {}
 
-    @Fn("Fight a living entity.")
+    @Fn("Fight the selected target. One dragon order persists through flight and perching. "
+            + "Target an End crystal separately to destroy it.")
     @Example("strata.vex.attack(numen.scan.entities('hostile')[1])")
     public static Job<Outcome> attack(ServerCall call, Attack args) {
-        if (!(call.entity(args.target()) instanceof LivingEntity target) || !target.isAlive()) {
-            throw new ApiError(ErrorKind.NOT_FOUND, "The target is no longer a living entity", null);
+        Entity target = call.entity(args.target());
+        if (!(target instanceof LivingEntity || target instanceof EndCrystal) || !target.isAlive()) {
+            throw new ApiError(ErrorKind.NOT_FOUND, "Expected a live entity or End crystal", null);
         }
-        if (!VexTargeting.admits(call.her(), target, true)) {
+        if (target instanceof LivingEntity living && !VexTargeting.admits(call.her(), living, true)) {
             throw new ApiError(ErrorKind.DENIED, "This target cannot be attacked", null);
         }
         return order(call, new VexOrder.Attack(target.getUUID(), target.getName().getString()), 2_400);
