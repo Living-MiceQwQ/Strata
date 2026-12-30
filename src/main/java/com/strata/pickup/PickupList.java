@@ -60,7 +60,7 @@ public final class PickupList {
         var override = edits.get(id);
         if (override != null) return override;
         var tags = item.builtInRegistryHolder();
-        if (item.components().has(DataComponents.FOOD) || tags.is(ItemTags.ARROWS) || tags.is(ItemTags.LOGS)
+        if (item.components().has(DataComponents.FOOD) && com.strata.survival.SurvivalFood.worthCollecting(item.getDefaultInstance()) || tags.is(ItemTags.ARROWS) || tags.is(ItemTags.LOGS)
                 || tags.is(ItemTags.WOOL) || tags.is(ItemTags.VILLAGER_PLANTABLE_SEEDS)
                 || item instanceof BlockItem block && block.getBlock().defaultBlockState().is(BlockTags.CROPS)) {
             return DEFAULT;

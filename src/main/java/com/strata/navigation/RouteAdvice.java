@@ -29,7 +29,8 @@ public final class RouteAdvice {
             EquipmentSlot.LEGS, EquipmentSlot.FEET);
     private static NumenApi events;
     private long nextCheck;
-    private Hint previous;
+    private final java.util.Set<Hint> issued = new java.util.HashSet<>();
+    private String currentTask;
 
     private record Hint(String kind, BlockPos destination, boolean carried) {}
 
@@ -51,9 +52,13 @@ public final class RouteAdvice {
                 || !body.onGround() && !body.isInWater()
                 || record != CompanionTickDispatcher.currentTaskFor(body.getUUID())) return;
         nextCheck = now + 20;
+        if (!record.publicId().equals(currentTask)) {
+            issued.clear();
+            currentTask = record.publicId();
+        }
         boolean nether = level.dimension() == Level.NETHER;
         if (nether && PiglinAi.isWearingSafeArmor(body)) {
-            previous = null;
+            issued.removeIf(h -> h.kind().equals("gold"));
             return;
         }
         List<Route.Leg> legs = trip.remaining();
@@ -68,17 +73,38 @@ public final class RouteAdvice {
             text = "This route crosses piglin territory. "
                     + (packed ? "Equip a piece of gold armor from your inventory." : "Obtain and wear a piece of gold armor.");
         } else {
-            if (!longChannel(level, legs)) return;
+            boolean unshielded = !body.getMainHandItem().is(net.minecraft.world.item.Items.SHIELD)
+                    && !body.getOffhandItem().is(net.minecraft.world.item.Items.SHIELD);
+            if (!longChannel(level, legs, unshielded ? 8 : Channel.MIN)) return;
             boolean packed = carried.stream().anyMatch(item -> item.is(ItemTags.BOATS) || item.is(ItemTags.CHEST_BOATS));
             hint = new Hint("boat", trip.toward(), packed);
-            text = "Your route crosses at least 40 blocks of open surface water. A boat would be faster. "
+            text = (unshielded ? "No shield in hand. Use a boat for this open water crossing. "
+                    : "Your route crosses at least 40 blocks of open surface water. A boat would be faster. ")
                     + (packed ? "You have a boat." : "Consider making one.")
                     + " Check the landing place and board before requesting a boat trip.";
         }
-        if (hint.equals(previous)) return;
-        previous = hint;
+        if (!issued.add(hint)) return;
         events.emit(body, EVENT, Map.of("task_id", record.publicId(), "kind_of_advice", hint.kind()),
-                text + " Your current walk is still running. Let it continue if you choose the existing route.", true);
+                text + " Check whether this route is still relevant before acting.", false);
+    }
+
+    static void deployed(NumenPlayer body, MoveToTaskRecord record, BlockPos launch, BlockPos shore) {
+        if (events != null && EventTypes.isRegistered(EVENT))
+            events.emit(body, EVENT, Map.of("task_id",record.publicId(),"kind_of_advice","boat_deployed"),
+                    "Used one carried boat at " + launch.toShortString() + ". Landing near " + shore.toShortString()
+                            + " planned. The boat will stay in the world.", false);
+    }
+
+    void shore(NumenPlayer body, MoveToTaskRecord record, BlockPos destination) {
+        if (events == null || !EventTypes.isRegistered(EVENT)) return;
+        if (!record.publicId().equals(currentTask)) {
+            issued.clear();
+            currentTask = record.publicId();
+        }
+        if (issued.add(new Hint("boat",destination,false))) {
+            events.emit(body, EVENT, Map.of("task_id",record.publicId(),"kind_of_advice","boat"),
+                    "Open water ahead with a visible landing. A carried plain boat can be used by walk. No boat crafted.", false);
+        }
     }
 
     private static boolean piglinRisk(NumenPlayer body, List<Route.Leg> legs) {
@@ -93,17 +119,17 @@ public final class RouteAdvice {
         return false;
     }
 
-    private static boolean longChannel(ServerLevel level, List<Route.Leg> legs) {
-        if (legs.size() < Channel.MIN) return false;
+    private static boolean longChannel(ServerLevel level, List<Route.Leg> legs, int minimum) {
+        if (legs.size() < minimum) return false;
         Channel run = new Channel();
         for (var leg : legs) {
             var move = leg.maneuver();
-            if (run.visit(move.kind() == MoveKind.SWIM || move.wading() ? surface(level, move.to()) : null)) return true;
+            if (run.visit(move.kind() == MoveKind.SWIM || move.wading() ? surface(level, move.to()) : null) || run.length >= minimum) return true;
         }
         return false;
     }
 
-    private static BlockPos surface(ServerLevel level, BlockPos feet) {
+    static BlockPos surface(ServerLevel level, BlockPos feet) {
         if (!level.hasChunkAt(feet)) return null;
         var water = feet;
         if (level.getBlockState(feet).isAir()) water = feet.below();
@@ -131,8 +157,25 @@ public final class RouteAdvice {
         }
     }
 
+    private final java.util.EnumMap<EquipmentSlot,net.minecraft.world.item.Item> chosen =
+            new java.util.EnumMap<>(EquipmentSlot.class);
+
+    public void wear(NumenPlayer body, net.minecraft.world.item.Item item) {
+        for (var slot : ARMOR) if (body.getItemBySlot(slot).is(item)) chosen.put(slot,item);
+    }
+
+    public Map<EquipmentSlot,net.minecraft.world.item.Item> choices() { return Map.copyOf(chosen); }
+    public void restore(Map<EquipmentSlot,net.minecraft.world.item.Item> slots) { chosen.putAll(slots); }
+
+    public void reconcile(NumenPlayer body) {
+        chosen.entrySet().removeIf(e -> !body.getItemBySlot(e.getKey()).is(e.getValue()));
+    }
+
     public static boolean protectedSlot(NumenPlayer body, EquipmentSlot slot, ItemStack upgrade) {
-        if (slot == null || body.level().dimension() != Level.NETHER) return false;
+        if (slot == null) return false;
+        var choice = of(body).chosen.get(slot);
+        if (choice != null && body.getItemBySlot(slot).is(choice)) return true;
+        if (body.level().dimension() != Level.NETHER) return false;
         if (!body.getItemBySlot(slot).is(ItemTags.PIGLIN_SAFE_ARMOR)) return false;
         int pieces = 0;
         for (var worn : ARMOR) {

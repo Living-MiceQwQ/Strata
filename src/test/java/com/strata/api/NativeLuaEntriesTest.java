@@ -7,6 +7,27 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NativeLuaEntriesTest {
+    @Test void everyRecommendedBackgroundJobHasOneSupportedDispatcherEntry() {
+        var names = InFlight.publicJobs().split(", ");
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("numen.move.walk", "strata.work.dig",
+                "numen.build.place", "strata.vex.attack"), java.util.List.of(names));
+        for (var name : names)
+            org.junit.jupiter.api.Assertions.assertTrue(InFlight.supports(name.equals("strata.work.dig") ? "numen.work.dig" : name));
+        org.junit.jupiter.api.Assertions.assertFalse(InFlight.supports("numen.inv.make"));
+    }
+
+    @Test
+    void portalOperationPreservesCustomExports() {
+        String original = "local M={}\nfunction M.explore() end\nreturn M\n";
+        String added = NativeLuaEntries.projectModule("numen.move", original);
+        assertTrue(added.contains("function M.cross("));
+        assertTrue(added.contains("function M.explore()"));
+        assertTrue(added.contains("now.dimension ~= expected"));
+        assertEquals(added,NativeLuaEntries.projectModule("numen.move",added));
+        String customized = "local M={}\nfunction M.cross() return false end\nreturn M";
+        assertEquals(customized,NativeLuaEntries.projectModule("numen.move",customized));
+    }
+
     @Test
     void migratingHintsDoesNotChangeOtherNames() {
         String text = "numen.move.walk(p) numen.work.dig(b) numen.move.away(t, 4) numen.move.away_other(t)";
@@ -75,6 +96,18 @@ class NativeLuaEntriesTest {
                   past it. Try numen.move.follow.
                 """;
         assertEquals("Following defaults to 60 seconds. Try strata.vex.follow.\n", NativeLuaEntries.updatePrompt(prompt));
+    }
+
+    @Test
+    void modelPromptFixesStaleExamplesAndContradictorySwimText() {
+        String raw = "numen.scan.blocks(\"iron_ore\", \"deepslate_iron_ore\") "
+                + "在水里不动手时浮在水面上不往下沉;整个人已经在水下时不会自己浮上来 "
+                + "自动应对身边的危险。;";
+        String updated = NativeLuaEntries.updatePrompt(raw);
+        assertTrue(updated.contains("numen.scan.blocks({\"iron_ore\", \"deepslate_iron_ore\"})"));
+        assertTrue(updated.contains("潜水换气由独立的换气本能负责"));
+        assertFalse(updated.contains("。;"));
+        assertEquals("numen.inv.make", WorkLuaEntries.helpName("numen.recipes_source.read"));
     }
 
     @Test

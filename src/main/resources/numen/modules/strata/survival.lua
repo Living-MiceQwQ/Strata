@@ -47,7 +47,7 @@ function M.run(opts)
 
   local log_cluster = logs[1]
   numen.move.walk(log_cluster.nearest, 2)
-  local dug = numen.work.mine(log_cluster)
+  local dug = strata.work.dig(log_cluster).dug
 
   strata.survival_state.mark("craft")
   local crafted = {}
@@ -67,7 +67,7 @@ function M.run(opts)
   if #stones > 0 then
     strata.survival_state.mark("navigate")
     numen.move.walk(stones[1].nearest, 2)
-    dug = dug + numen.work.mine(stones[1])
+    dug = dug + strata.work.dig(stones[1]).dug
     make("minecraft:stone_pickaxe", 1)
   end
 

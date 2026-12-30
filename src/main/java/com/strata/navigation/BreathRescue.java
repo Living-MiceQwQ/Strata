@@ -52,6 +52,7 @@ public final class BreathRescue {
     private final List<Vec3> trail = new ArrayList<>();
     private final EnumSet<Strategy> failed = EnumSet.noneOf(Strategy.class);
     private Level trailLevel;
+    private double trailEye;
     private boolean surfacing;
     private boolean reportedBlocked;
     private boolean recovering;
@@ -84,12 +85,14 @@ public final class BreathRescue {
                 recovering = true;
                 return true;
             }
+            DiveWork.of(body).surfaced();
             reset();
             return false;
         }
         if (!surfacing) {
             Trip trip = Trip.current(body);
-            if (PlannedWater.active(body) || (trip != null && trip.plannedDive())) {
+            if ((PlannedWater.active(body) || (trip != null && trip.plannedDive()))
+                    && budget(body).remaining() > SurvivalPolicy.DRIVER) {
                 search.clear();
                 return false;
             }
@@ -143,6 +146,8 @@ public final class BreathRescue {
                 failed.clear();
                 retryAt = now + AirSearch.INTERVAL;
                 if (!reportedBlocked) {
+                    StrataMod.LOG.warn("[strata-breath] blocked pos={} pose={} eye={} trailEye={} trail={} air={} search={}",
+                            body.position(),body.getPose(),body.getEyeHeight(),trailEye,trail.size(),body.getAirSupply(),search.ticks());
                     report(body, "I cannot find a reachable air pocket or make one here.");
                     reportedBlocked = true;
                 }
@@ -321,6 +326,7 @@ public final class BreathRescue {
             if (breathable(body, feet)) {
                 trail.clear();
                 trail.add(feet);
+                trailEye = body.getEyeHeight();
             }
             return;
         }
@@ -340,6 +346,7 @@ public final class BreathRescue {
         Vec3 above = surfaceAbove(body, BlockPos.containing(body.getEyePosition()));
         Path direct = above == null ? null : new Path(List.of(above), feet.distanceTo(above) * pace);
         Route cached = search.cached();
+        if (direct == null && body.getEyeHeight() < 1) direct = lowExit(body, feet, pace);
         if (cached == null) return direct;
         List<Vec3> waypoints = cached.legs().stream().map(leg -> {
             var move = leg.maneuver();
@@ -353,9 +360,31 @@ public final class BreathRescue {
         return new Path(checked, ticks);
     }
 
+    // Slide clear of a one-block roof before rising. The direct diagonal clips its lip.
+    private static Path lowExit(NumenPlayer body, Vec3 feet, double pace) {
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            var column = BlockPos.containing(feet).relative(side);
+            Vec3 exit = new Vec3(column.getX()+.5, feet.y, column.getZ()+.5);
+            if (!loaded(body.level(), column) || !clear(body, feet, exit, null)) continue;
+            for (int up=1;up<=4;up++) {
+                Vec3 air = exit.add(0, up, 0);
+                if (!clear(body, exit, air, null)) break;
+                if (breathable(body, air))
+                    return new Path(List.of(exit, air), (feet.distanceTo(exit)+up)*pace);
+            }
+        }
+        return null;
+    }
+
     private Path backtrack(NumenPlayer body) {
-        if (trail.isEmpty() || !breathable(body, trail.getFirst())) return null;
-        List<Vec3> path = checkedRoute(body, trail.reversed());
+        if (trail.isEmpty()) return null;
+        var points = new ArrayList<>(trail.reversed());
+        if (!breathable(body, trail.getFirst())) {
+            Vec3 rise = trail.getFirst().add(0, Math.max(0, trailEye-body.getEyeHeight()), 0);
+            if (!breathable(body, rise)) return null;
+            points.add(rise);
+        }
+        List<Vec3> path = checkedRoute(body, points);
         return path.isEmpty() ? null : new Path(path, length(body.position(), path) * Snapshots.swimTicksPerBlock(body));
     }
 

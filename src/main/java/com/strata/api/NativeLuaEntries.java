@@ -43,7 +43,7 @@ public final class NativeLuaEntries {
             return null;
         }
         if (group.namespace().equals("strata") && (group.name().equals("survival_state")
-                || group.name().equals(CraftingStationApi.GROUP))) {
+                || group.name().equals("travel_state") || group.name().equals(CraftingStationApi.GROUP))) {
             return new ApiRegistry.Group(group.namespace(), group.name(), group.summary(), group.functions(), true);
         }
         if (!group.namespace().equals("numen")) {
@@ -70,8 +70,21 @@ public final class NativeLuaEntries {
     }
 
     public static String updatePrompt(String text) {
-        return text == null ? null : updateModelReferences(FOLLOW_PROMPT.matcher(text)
-                .replaceAll("Following defaults to 60 seconds."));
+        if (text == null) {
+            return null;
+        }
+        String updated = FOLLOW_PROMPT.matcher(text).replaceAll("Following defaults to 60 seconds.");
+        updated = updated
+                .replace("numen.scan.blocks(\"iron_ore\", \"deepslate_iron_ore\")",
+                        "numen.scan.blocks({\"iron_ore\", \"deepslate_iron_ore\"})")
+                .replace("numen.scan.blocks(\"oak_log\", \"birch_log\", …)",
+                        "numen.scan.blocks({\"oak_log\", \"birch_log\"})")
+                .replace("numen.use.block({120, 64, -35}) (the furnace from your <memory>), then numen.gui.quick the\n  iron and the fuel in … (act)",
+                        "numen.inv.smelt({x = 120, y = 64, z = -35}, \"raw_iron\", 8, {mode = \"load\"})")
+                .replace("在水里不动手时浮在水面上不往下沉;整个人已经在水下时不会自己浮上来",
+                        "在水面空闲时保持漂浮不下沉（潜水换气由独立的换气本能负责）")
+                .replace("自动应对身边的危险。;", "自动应对身边的危险;");
+        return updateModelReferences(updated);
     }
 
     public static String updateModelReferences(String text) {
@@ -151,11 +164,78 @@ public final class NativeLuaEntries {
         if (source == null || name.equals("strata.survival") && !SurvivalPlans.enabled()) {
             return null;
         }
+        if (name.equals("numen.work")) {
+            // Preserve the request key when collect groups individual walk failures.
+            return source.replace("function M.collect(opts)", """
+                    function M.collect(opts)
+                      if opts ~= nil and type(opts) ~= "table" then
+                        raise("bad_argument","Use numen.work.collect({radius=8})")
+                      end
+                      if opts and opts.radius ~= nil and (type(opts.radius) ~= "number" or opts.radius < 1
+                          or opts.radius > 64 or opts.radius ~= math.floor(opts.radius)) then
+                        raise("bad_argument","radius must be an integer from 1 to 64")
+                      end
+                      if opts and opts.items ~= nil then
+                        if type(opts.items) ~= "table" then raise("bad_argument","items must be a list of observed drops") end
+                        for _,it in ipairs(opts.items) do
+                          if type(it) ~= "table" or type(it.id) ~= "string" then raise("bad_argument","Expected drops with id") end
+                        end
+                      end
+                    """).replace("unreachable[item.id] = item",
+                    "local reason = err.message or tostring(err)\n"
+                    + "      item.pickup_request = string.match(reason, 'pickup_pending ([%w%-]+)')\n"
+                    + "      unreachable[item.id] = item")
+                    .replace("if #left > 0 then", """
+                            if #left > 0 then
+                              local pending = {}
+                              for _, drop in ipairs(left) do
+                                if drop.pickup_request then pending[#pending+1] = drop end
+                              end
+                              if #pending > 0 then
+                                raise("no_path", "pickup_pending " .. pending[1].pickup_request,
+                                  "Use strata.needs.decide with each request", {picked=picked, left=left, pending=pending})
+                              end
+                            """);
+        }
         if (name.equals("numen.inv")) {
             return WorkLuaEntries.inventoryModule(source);
         }
         // Apply the same removal if a world has a previously customized module.
         String mask = switch (name) {
+            case "numen.move" -> """
+                    ---Cross a loaded portal and verify arrival. Pass its cell and the destination dimension ID.
+                    ---@param entrance table Portal cell, optionally with dimension and pos.
+                    ---@param expected string Expected dimension ID.
+                    ---@return table Verified dimension and actual position.
+                    function strata_exports.cross(entrance, expected)
+                      local before = numen.status.self()
+                      local p = entrance.pos or entrance
+                      if (entrance.dimension and entrance.dimension ~= before.dimension)
+                        or (p.dimension and p.dimension ~= before.dimension)
+                        or (entrance.observed_epoch and entrance.observed_epoch ~= before.observed_epoch)
+                        or (p.observed_epoch and p.observed_epoch ~= before.observed_epoch) then
+                        raise("bad_argument", "Stale entrance. Refresh coordinates", nil, before)
+                      end
+                      if type(expected) ~= "string" or expected == "" or expected == before.dimension then
+                        raise("bad_argument", "Pass a different destination dimension ID")
+                      end
+                      local cell = {x=p.x,y=p.y,z=p.z}
+                      local block = numen.scan.block(cell).name
+                      if block ~= "minecraft:end_portal" and block ~= "minecraft:nether_portal"
+                        and block ~= "end_portal" and block ~= "nether_portal" then
+                        raise("not_found", "No active dimension portal at that entrance")
+                      end
+                      local ok, why = pcall(numen.move.walk, cell)
+                      if ok then strata.travel_state.changed(before.dimension) end
+                      local now = numen.status.self()
+                      if now.dimension ~= before.dimension then
+                        if now.dimension ~= expected then raise("failed", "Unexpected exit dimension", nil, now) end
+                        return {dimension=now.dimension,pos=now.pos}
+                      end
+                      if not ok then error(why,0) end
+                      raise("no_path", "Portal did not trigger. Check entrance and cooldown")
+                    end
+                    """;
             case "numen.fight" -> "strata_exports.clear = nil";
             case "strata.vex" -> """
                     strata_exports.clear = nil
@@ -166,6 +246,11 @@ public final class NativeLuaEntries {
             case "strata.survival" -> "strata_exports.begin, strata_exports.mark, strata_exports.status = nil";
             default -> null;
         };
+        if (name.equals("numen.move")) {
+            String module = source.stripTrailing();
+            if (!module.endsWith("return M") || module.contains("function M.cross(")) return source;
+            return module.substring(0,module.length()-8) + mask.replace("strata_exports.cross","M.cross") + "return M\n";
+        }
         if (mask == null) {
             return source;
         }

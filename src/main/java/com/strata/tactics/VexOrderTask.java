@@ -18,7 +18,6 @@ import com.dwinovo.numen.script.ErrorKind;
 import com.dwinovo.numen.task.base.AbstractCompanionTask;
 import com.strata.StrataMod;
 import com.strata.body.BodyAction;
-import com.strata.mixin.VexHealingAccess;
 import it.unimi.dsi.fastutil.longs.LongSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
@@ -29,7 +28,6 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.phys.Vec3;
 import vexbot.bot.BotManager;
-import vexbot.bot.ai.HealingController;
 
 import java.util.UUID;
 
@@ -38,11 +36,27 @@ public final class VexOrderTask implements Task {
 
     public record Outcome(double x, double y, double z, int ticks, int mined) {}
 
-    private static final int RETREAT_STALL_TICKS = 40;
+    private static final int RETREAT_STALL_TICKS = 10;
     private static final double RETREAT_PROGRESS = 0.25;
 
     private static final class ActiveOrder {
         private VexOrderTask task;
+        private final java.util.Map<UUID, Long> reportedKills = new java.util.LinkedHashMap<>();
+    }
+
+    public static void markReportedKill(NumenPlayer body, UUID targetId) {
+        if (body == null || targetId == null) return;
+        ActiveOrder state = active(body);
+        long now = body.level().getGameTime();
+        state.reportedKills.entrySet().removeIf(e -> now - e.getValue() > 200L);
+        state.reportedKills.put(targetId, now);
+    }
+
+    public static boolean consumeReportedKill(NumenPlayer body, UUID targetId) {
+        if (body == null || targetId == null) return false;
+        ActiveOrder state = active(body);
+        Long at = state.reportedKills.remove(targetId);
+        return at != null && body.level().getGameTime() - at <= 200L;
     }
 
     private final NumenPlayer body;
@@ -54,7 +68,7 @@ public final class VexOrderTask implements Task {
     private LivingEntity opponent;
     private EndCrystal crystal;
     private CrystalAttack crystalAttack;
-    private HealingController retreat;
+    private Breakout retreat;
     private RetreatRoute retreatRoute;
     private double bestRetreatDistance = Double.NEGATIVE_INFINITY;
     private int stalledRetreatTicks;
@@ -63,6 +77,8 @@ public final class VexOrderTask implements Task {
     private String message;
     private ErrorKind error;
     private int ticks;
+    private int pearls;
+
 
     public VexOrderTask(NumenPlayer body, VexOrderRecord record) {
         this.body = body;
@@ -76,6 +92,9 @@ public final class VexOrderTask implements Task {
     @Override
     public void start(NumenPlayer companion) {
         active(companion).task = this;
+        if (record.order() instanceof VexOrder.Attack attack && attack.original() instanceof EnderDragon) {
+            EndCrystalNotice.onDragonAttackStarted(body);
+        }
     }
 
     @Override
@@ -95,15 +114,20 @@ public final class VexOrderTask implements Task {
         };
     }
 
+    private final AttackRoute approach = new AttackRoute();
+
     private TaskState fight(VexOrder.Attack order) {
         if (opponent != null && (opponent.isDeadOrDying()
                 || opponent.getRemovalReason() == Entity.RemovalReason.KILLED)) {
+            markReportedKill(body, opponent.getUUID());
             return done("Defeated " + order.name());
         }
         if (crystal != null && crystal.getRemovalReason() == Entity.RemovalReason.KILLED) {
-            return done("Destroyed " + order.name());
+            return done(crystalDoneMessage(order.name(), crystal.getUUID()));
         }
         Entity entity = body.level().getEntity(order.target());
+        if (entity != order.original() || entity.level() != body.level())
+            return fail(ErrorKind.NOT_FOUND, "Target left, changed dimension or respawned: " + order.name());
         if (entity instanceof EndCrystal found && found.isAlive()) {
             return breakCrystal(found);
         }
@@ -112,8 +136,10 @@ public final class VexOrderTask implements Task {
         }
         if (!VexTargeting.admits(body, target, true)) {
             return target.isDeadOrDying() ? done("Defeated " + order.name())
-                    : fail(ErrorKind.DENIED, "Vex cannot fight " + order.name());
+                    : fail(ErrorKind.DENIED, VexTargeting.denial(body, target));
         }
+        if (body.isUnderWater() && body.getAirSupply() < 140 && !target.isInWater())
+            return fail(ErrorKind.NO_PATH, "Surface before pursuing a land target");
         opponent = target;
         record.engage(target);
         Verdict permission = Permission.judge(body, Action.attack(target));
@@ -121,13 +147,22 @@ public final class VexOrderTask implements Task {
             return fail(permission.kind() == Verdict.Kind.ASK ? ErrorKind.NEEDS_CONSENT : ErrorKind.DENIED,
                     permission.reason());
         }
+        if (EndermanWatch.of(body).deferred(body, target) || EndermanWatch.of(body).wouldProvokeAnother(body,target))
+            return fail(ErrorKind.NO_PATH, "pursuit_deferred: self-defense watching. Retry when in reach or after observation.");
         if (target instanceof EnderDragon) {
             // A standing job would detach the caller immediately. Keep this finite job alive
             // through flight, landing and take-off while it still owns a valid dragon target.
             record.extendDeadlineTo(body.level().getGameTime() + 2_400);
         }
+        if (!(target instanceof EnderDragon) && com.strata.navigation.ReturnRisk.of(body).exposed(body))
+            return fail(ErrorKind.NO_PATH, "dangerous_route: pursuit interrupted by continuing danger");
+        if (!(target instanceof EnderDragon) && approach.moving(body,target))
+            return approach.failure() == null ? TaskState.RUNNING : fail(ErrorKind.NO_PATH, approach.failure());
+        int pearlStart = body.getInventory().countItem(net.minecraft.world.item.Items.ENDER_PEARL);
         BodyAction action = CombatEngagement.of(body).tick(target);
+        pearls += Math.max(0, pearlStart - body.getInventory().countItem(net.minecraft.world.item.Items.ENDER_PEARL));
         if (target.isDeadOrDying()) {
+            markReportedKill(body, target.getUUID());
             return done("Defeated " + order.name());
         }
         return check(action);
@@ -148,17 +183,22 @@ public final class VexOrderTask implements Task {
         }
         BodyAction action = crystalAttack.tick();
         if (crystal.getRemovalReason() == Entity.RemovalReason.KILLED) {
-            return done("Destroyed the End crystal");
+            return done(crystalDoneMessage("the End crystal", crystal.getUUID()));
         }
         return action.status() == BodyAction.Status.MISSED ? fail(ErrorKind.NO_PATH, action.detail()) : check(action);
     }
 
+    private String crystalDoneMessage(String label, UUID destroyedId) {
+        String base = "Destroyed " + label;
+        String notice = EndCrystalNotice.onCrystalDestroyed(body, destroyedId);
+        return notice == null ? base : base + ". " + notice;
+    }
+
     private TaskState follow(VexOrder.Follow order) {
         ServerPlayer leader = server.getPlayerList().getPlayer(order.player());
-        if (leader == null || leader.level() != body.level() || !leader.isAlive()) {
+        if (leader == null || leader.level() != body.level() || !leader.isAlive() || leader != order.original()) {
             pauseFollow();
-            return order.owner() ? finishFollowAt(order.duration())
-                    : fail(ErrorKind.NOT_FOUND, "The escort target left this dimension");
+            return fail(ErrorKind.NOT_FOUND, "Escort target died, left, changed dimension or respawned");
         }
         BodyAction action = vex.tickOrders(() -> {
             if (!following) {
@@ -175,10 +215,6 @@ public final class VexOrderTask implements Task {
             BotManager.clearFollowTarget(name);
             following = false;
         }
-    }
-
-    private TaskState finishFollowAt(int duration) {
-        return ticks >= duration ? done("Escort duration ended") : TaskState.RUNNING;
     }
 
     private TaskState retreat(VexOrder.Retreat order) {
@@ -209,19 +245,14 @@ public final class VexOrderTask implements Task {
         } else {
             stalledRetreatTicks++;
         }
-        if (!TacticalSettings.enabled() || body.isInWater() || body.isFallFlying()
-                || stalledRetreatTicks >= RETREAT_STALL_TICKS) {
-            vex.stop();
-            retreat = null;
-            StrataMod.LOG.info("[strata-vex] {} continues retreat using Numen navigation", name);
-            retreatRoute = new RetreatRoute(order);
-            retreatRoute.start(body);
-            return retreatRoute.tick(body);
-        }
-        if (retreat == null) {
-            retreat = new HealingController(body, server);
-        }
-        return check(vex.run(null, () -> ((VexHealingAccess) (Object) retreat).strata$fleeFrom(threat)));
+        if (retreat == null) retreat = new Breakout();
+        if (stalledRetreatTicks < RETREAT_STALL_TICKS && retreat.move(body, threat)) return TaskState.RUNNING;
+        vex.stop();
+        retreat = null;
+        body.controls().releaseAll();
+        retreatRoute = new RetreatRoute(order);
+        retreatRoute.start(body);
+        return retreatRoute.tick(body);
     }
 
     private static String retreatMessage(VexOrder.Retreat order) {
@@ -304,8 +335,8 @@ public final class VexOrderTask implements Task {
     }
 
     private TaskState skirmish(VexOrder.Skirmish order) {
-        if (!TacticalSettings.pvpEnabled()) {
-            return fail(ErrorKind.DENIED, "Vex PvP is disabled on this server");
+        if (!PlayerCombat.pvp(body.level())) {
+            return fail(ErrorKind.DENIED, "PvP is disabled on this server");
         }
         BodyAction action = vex.tickOrders(() -> {
             if (previousFfa == null) {
@@ -345,9 +376,12 @@ public final class VexOrderTask implements Task {
 
     @Override
     public void stop(NumenPlayer companion, StopReason why) {
+        com.strata.StrataMod.LOG.info("[strata-order] body={} uuid={} tick={} task={} reason={} detail={}",
+                body.getScoreboardName(), body.getUUID(), body.level().getGameTime(), record.publicId(), why, message);
         if (crystalAttack != null) {
             crystalAttack.stop();
         } else if (record.order() instanceof VexOrder.Attack attack) {
+            approach.stop();
             if (why != StopReason.PREEMPTED) {
                 CombatEngagement.of(body).end(attack.target());
             }
@@ -373,12 +407,19 @@ public final class VexOrderTask implements Task {
 
     @Override
     public TaskResult result(TaskState terminal) {
+        if (record.blocked) {
+            error=ErrorKind.NO_PATH;
+            message="blocked_under_threat: pursuit stopped. Self-defense remains active.";
+        }
         if (retreatRoute != null) {
             TaskResult routed = retreatRoute.result(error == null ? terminal : TaskState.CANCELLED);
             stop(body, StopReason.REPLACED);
             return error == null ? routed : TaskResult.fail(error, message, null, routed.value());
         }
-        Outcome outcome = new Outcome(body.getX(), body.getY(), body.getZ(), ticks, 0);
+        approach.stop();
+        if (message != null && (pearls > 0 || approach.mined > 0 || approach.placed > 0))
+            message += " (pearls used " + pearls + ", approach dug " + approach.mined + ", placed " + approach.placed + ")";
+        Outcome outcome = new Outcome(body.getX(), body.getY(), body.getZ(), ticks, approach.mined);
         stop(body, StopReason.REPLACED);
         return switch (terminal) {
             case SUCCESS -> TaskResult.ok(message, outcome);
@@ -399,6 +440,11 @@ public final class VexOrderTask implements Task {
         if (task != null) {
             task.stop(body, StopReason.BODY_GONE);
         }
+    }
+
+    static boolean ordered(NumenPlayer body, LivingEntity entity) {
+        var task = active(body).task;
+        return task != null && task.record.order() instanceof VexOrder.Attack attack && attack.original() == entity;
     }
 
     public static boolean attacking(NumenPlayer body) {

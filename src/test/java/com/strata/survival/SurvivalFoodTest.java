@@ -60,4 +60,16 @@ class SurvivalFoodTest {
         assertEquals(-1, SurvivalFood.select(List.of(goldenApple), 0, 0, true));
         assertEquals(0, SurvivalFood.reservePoints(goldenApple));
     }
+
+    @Test
+    void emergencyLowHpPrefersGoldenApplesEvenAtFullHunger() {
+        var bread = new ItemStack(Items.BREAD, 8);
+        var gapple = new ItemStack(Items.GOLDEN_APPLE, 2);
+        var egapple = new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 1);
+
+        assertEquals(1, SurvivalFood.select(List.of(bread, gapple, egapple), 20, 10, false, true));
+        assertEquals(1, SurvivalFood.select(List.of(bread, egapple), 20, 10, false, true));
+        // Non-emergency still never touches golden apples.
+        assertEquals(0, SurvivalFood.select(List.of(bread, gapple, egapple), 10, 0, false, false));
+    }
 }

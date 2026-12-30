@@ -28,6 +28,24 @@ import java.util.List;
 @Mixin(value = AgentLoop.class, remap = false)
 abstract class NumenAgentInboxMixin {
     @Shadow @Final private EventQueue inbox;
+    @Shadow @Final private String name;
+
+    // Don't launch an autonomous turn for routine events on an unbound, directly driven helper.
+    // Keep the inbox, owner messages, and control operations intact.
+    @WrapOperation(method = "step", at = @At(value = "INVOKE",
+            target = "Lcom/dwinovo/numen/api/agent/inbox/EventQueue$Ripeness;ripe()Z"))
+    private boolean strata$mayWake(EventQueue.Ripeness ready, Operation<Boolean> original) {
+        if (!original.call(ready)) return false;
+        java.util.UUID id;
+        try { id = java.util.UUID.fromString(name); }
+        catch (IllegalArgumentException ignored) { return true; }
+        if (com.strata.agent.AgentAccess.parentOf(id) == null) return true;
+        if (com.dwinovo.numen.api.program.ServerPrograms.running(id)) return false;
+        return com.dwinovo.numen.api.brain.CompanionLoops.get(id)
+                .map(loop -> loop.bound(com.dwinovo.numen.api.brain.Slot.PROVIDER) != null).orElse(false)
+                || inbox.entries().stream().anyMatch(e -> "query".equals(e.type()));
+    }
+
     @Shadow @Final private ConvoState transcript;
 
     @ModifyVariable(method = "push", at = @At("HEAD"), argsOnly = true)
@@ -47,7 +65,8 @@ abstract class NumenAgentInboxMixin {
     @ModifyVariable(method = "inject", at = @At("HEAD"), argsOnly = true)
     private List<Entry> strata$skipRestoredInput(List<Entry> batch) {
         String last = transcript.lastMessage() instanceof ConvoState.Msg.User user ? user.content() : null;
-        return ((InboxPort) (Object) inbox).strata$unseen(batch, last);
+        return ((InboxPort) (Object) inbox).strata$unseen(batch, last).stream()
+                .map(com.strata.pickup.PickupDecisions::fresh).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
     }
 
     @Inject(method = "onModel", at = @At(value = "INVOKE", shift = At.Shift.AFTER,

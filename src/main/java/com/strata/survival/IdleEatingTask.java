@@ -5,11 +5,13 @@ import com.dwinovo.numen.api.task.Task;
 import com.dwinovo.numen.api.task.TaskState;
 import com.strata.StrataMod;
 import com.strata.body.BodySchedule;
+import com.strata.navigation.ThreatField;
 import com.strata.tactics.TacticalSettings;
 import com.strata.tactics.VexOrderTask;
 import com.dwinovo.numen.api.entity.Controls;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 
 /** Uses vanilla item consumption beside movement or while idle. */
@@ -28,12 +30,22 @@ public final class IdleEatingTask implements Task {
 
     public void whileWalking(NumenPlayer body) {
         var keys = body.controls();
-        if (!BodySchedule.of(body).combat() && !VexOrderTask.attacking(body)
+        boolean emergencyHeal = isEmergency(body);
+        if ((emergencyHeal || (!BodySchedule.of(body).combat() && !VexOrderTask.attacking(body)))
                 && (keys.held(Controls.Key.FORWARD) || keys.held(Controls.Key.BACK)
                     || keys.held(Controls.Key.LEFT) || keys.held(Controls.Key.RIGHT))
                 && !keys.held(Controls.Key.SNEAK) && !body.mouse().digging() && canRun(body)) {
             tick(body);
         }
+    }
+
+    private static boolean isEmergency(NumenPlayer body) {
+        return body.getHealth() <= 8.0f && (body.hurtTime > 0
+                || ThreatField.takingHeavyDamage(body)
+                || ThreatField.insideHarmfulCloud(body)
+                || body.isOnFire()
+                || body.hasEffect(MobEffects.POISON)
+                || body.hasEffect(MobEffects.WITHER));
     }
 
     @Override
@@ -45,13 +57,14 @@ public final class IdleEatingTask implements Task {
             return true;
         }
         int hunger = body.getFoodData().getFoodLevel();
-        if (body.level().getGameTime() < retryAt || (body.getHealth() >= body.getMaxHealth() && hunger > HUNGRY)) {
+        boolean emergency = isEmergency(body);
+        if (!emergency && (body.level().getGameTime() < retryAt || (body.getHealth() >= body.getMaxHealth() && hunger > HUNGRY))) {
             return false;
         }
 
         var inventory = body.getInventory().getNonEquipmentItems();
         nextSlot = SurvivalFood.select(inventory, hunger, body.getFoodData().getSaturationLevel(),
-                starvationCanHurt(body, hunger));
+                starvationCanHurt(body, hunger), emergency);
         nextFood = nextSlot < 0 ? ItemStack.EMPTY : inventory.get(nextSlot).copyWithCount(1);
         return nextSlot >= 0;
     }

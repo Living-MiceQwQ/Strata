@@ -22,7 +22,7 @@ abstract class NumenMobDefenseMixin {
 
     @Inject(method = "canRun", at = @At("HEAD"), cancellable = true)
     private void strata$vexOwnsDefense(NumenPlayer body, CallbackInfoReturnable<Boolean> callback) {
-        if (TacticalSettings.enabled()) {
+        if (body.isCreative() || body.isSpectator() || TacticalSettings.enabled()) {
             callback.setReturnValue(false);
         }
     }

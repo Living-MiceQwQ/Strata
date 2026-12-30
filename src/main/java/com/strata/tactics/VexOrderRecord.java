@@ -7,6 +7,14 @@ import com.dwinovo.numen.api.task.TaskRecord;
 public final class VexOrderRecord extends TaskRecord<VexOrderTask.Outcome> {
 
     private final VexOrder order;
+    boolean blocked;
+
+    public void blockedUnderThreat() {
+        if (order instanceof VexOrder.Attack && getState()==com.dwinovo.numen.api.task.TaskState.RUNNING) {
+            blocked=true;
+            setState(com.dwinovo.numen.api.task.TaskState.FAILED);
+        }
+    }
 
     public VexOrderRecord(ServerCall call, VexOrder order, int budgetTicks) {
         super(call, call.her().level().getGameTime() + budgetTicks);

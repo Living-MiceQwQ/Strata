@@ -42,6 +42,8 @@ public final class StrataCommands {
 
     public static LiteralArgumentBuilder<CommandSourceStack> probe() {
         return Commands.literal("strata")
+                .then(com.strata.agent.AgentAccess.command())
+                .then(com.strata.tactics.PlayerCombat.pvpCommand())
                 .then(Commands.literal("probe")
                         .executes(context -> probe(context.getSource(), SHORT_WALK))
                         .then(Commands.literal("long")
@@ -87,13 +89,13 @@ public final class StrataCommands {
         TeamManager.BotTeam team = body(source)
                 .map(companion -> TeamManager.getTeamForBot(companion.getScoreboardName())).orElse(null);
         source.sendSuccess(() -> Component.literal("[strata] tactics=" + TacticalSettings.enabled()
-                + " pvp=" + TacticalSettings.pvpEnabled() + " team=" + (team == null ? "none" : team.getName())), false);
+                + " pvp=" + com.strata.tactics.PlayerCombat.pvp(source.getLevel()) + " team=" + (team == null ? "none" : team.getName())), false);
         return 1;
     }
 
     private static int skirmish(CommandSourceStack source, int seconds) {
-        if (!TacticalSettings.pvpEnabled()) {
-            source.sendFailure(Component.literal("[strata] Vex PvP is disabled on this server"));
+        if (!com.strata.tactics.PlayerCombat.pvp(source.getLevel())) {
+            source.sendFailure(Component.literal("[strata] PvP is disabled on this server"));
             return 0;
         }
         Optional<NumenPlayer> found = body(source);

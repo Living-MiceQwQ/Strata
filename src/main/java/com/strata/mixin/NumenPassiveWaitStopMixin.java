@@ -13,6 +13,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 abstract class NumenPassiveWaitStopMixin {
     @Inject(method = "cancelFor", at = @At("HEAD"))
     private static void strata$cancelWaiting(NumenPlayer body, CallbackInfo callback) {
+        com.strata.api.CreativeApi.interrupt(body);
+        com.strata.api.ObserveApi.clear(body);
         PassiveWaits.of(body).cancel(TaskRecord.StopCause.OWNER);
     }
 }

@@ -29,16 +29,20 @@ public final class ProjectileDefenseChain implements Task, Reflex {
     private static final int EARLY_MARGIN = 1;
 
     private InteractionHand raisedShield;
+    private java.util.UUID strataProjectile;
     private Choice pending;
     private ProjectileReturn pendingReturn;
     private Phase blockingPhase;
     private boolean sneaking;
+    private Vec3 dodge;
+    private boolean dodging;
     private long retryAt = Long.MIN_VALUE;
 
     @Override
     public boolean canRun(NumenPlayer body) {
         pending = null;
         pendingReturn = null;
+        dodge = null;
         if (body.reflexPaused(ID) || body.isSpectator() || body.isCreative() || body.isSleeping()
                 || !(body.level() instanceof ServerLevel level)) {
             return false;
@@ -49,6 +53,18 @@ public final class ProjectileDefenseChain implements Task, Reflex {
         if (pendingReturn != null) {
             return true;
         }
+        if (shield == null && TacticalSettings.shieldEnabled() && level.getGameTime() >= retryAt
+                && !paths.moving().isEmpty() && com.strata.survival.GearReplacement.readyShield(body)) {
+            shield = ShieldGuard.inHand(body);
+            paths = new ProjectileForecast(body, level).assess(true);
+        }
+        if (shield == null && body.onGround() && !body.isInLava() && !body.isInWater()) {
+            for (Impact impact : paths.moving()) {
+                if (impact.phase() != Phase.FLIGHT || impact.ticks() > 9 || impact.ticks() < 2) continue;
+                dodge = Footing.sidestepping(body, impact.facing(), false);
+                if (dodge != null) return true;
+            }
+        }
         if (shield == null || paths.moving().isEmpty() || paths.braking().isEmpty()) {
             return false;
         }
@@ -57,6 +73,10 @@ public final class ProjectileDefenseChain implements Task, Reflex {
             sneaking = body.controls().held(Key.SNEAK);
         }
         return pending != null;
+    }
+
+    static boolean severe(double loss, double health) {
+        return health > 0 && loss * 3 >= health * 2;
     }
 
     private Choice choose(NumenPlayer body, ShieldGuard shield, ProjectileForecast.Paths paths) {
@@ -71,15 +91,18 @@ public final class ProjectileDefenseChain implements Task, Reflex {
 
         Choice best = null;
         for (Impact impact : paths.braking()) {
+            boolean urgent = impact.phase() == Phase.FLIGHT && paths.moving().stream()
+                    .anyMatch(hit -> hit.source() == impact.source()
+                            && severe(risk(body, shield, List.of(hit), look, Integer.MAX_VALUE).damage(), health));
             if (impact.phase() == Phase.MELEE || !canBlockInTime(impact.ticks(), windup)
-                    || (!holding && impact.ticks() > windup + BLOCK_ORDER_MARGIN + EARLY_MARGIN)) {
+                    || (!holding && impact.ticks() > windup + BLOCK_ORDER_MARGIN + (urgent ? 4 : EARLY_MARGIN))) {
                 continue;
             }
             Vec3 facing = impact.facing().lengthSqr() > 0 ? impact.facing() : look;
             if (blocked(shield, impact, facing) <= 0) {
                 continue;
             }
-            Risk risk = risk(body, shield, paths.braking(), facing, windup).withCost(interruption);
+            Risk risk = risk(body, shield, paths.braking(), facing, windup).withCost(urgent ? 0 : interruption);
             if (risk.betterThan(bestRisk, health) || (best != null && risk.equals(bestRisk)
                     && impact.ticks() < best.impact().ticks())) {
                 bestRisk = risk;
@@ -112,6 +135,11 @@ public final class ProjectileDefenseChain implements Task, Reflex {
             if (resistance != null && !impact.damage().is(DamageTypeTags.BYPASSES_RESISTANCE)) {
                 remaining *= Math.max(0, 1 - 0.2F * (resistance.getAmplifier() + 1));
             }
+            if (!impact.damage().is(DamageTypeTags.BYPASSES_ENCHANTMENTS)) {
+                remaining = CombatRules.getDamageAfterMagicAbsorb(remaining,
+                        net.minecraft.world.item.enchantment.EnchantmentHelper.getDamageProtection(
+                                body.level(), body, impact.damage()));
+            }
             damage += remaining;
         }
         return new Risk(damage, cost);
@@ -128,6 +156,13 @@ public final class ProjectileDefenseChain implements Task, Reflex {
 
     @Override
     public TaskState tick(NumenPlayer body) {
+        if (dodge != null) {
+            body.controls().stop();
+            body.look().faceToward(body.getX()+dodge.x,body.getZ()+dodge.z);
+            body.controls().press(Key.FORWARD);
+            dodging = true;
+            return TaskState.RUNNING;
+        }
         if (pendingReturn != null) {
             if (pendingReturn.attack(body)) {
                 StrataMod.LOG.info("[strata-projectile] DEFLECT body={} source={} impact={}t",
@@ -150,17 +185,21 @@ public final class ProjectileDefenseChain implements Task, Reflex {
         }
         raisedShield = shield.hand();
         Impact impact = pending.impact();
-        if (blockingPhase != impact.phase()) {
+        if (blockingPhase != impact.phase() || !impact.source().getUUID().equals(strataProjectile)) {
+            strataProjectile = impact.source().getUUID();
             blockingPhase = impact.phase();
-            StrataMod.LOG.info("[strata-projectile] BLOCK body={} source={} phase={} impact={}t",
+            StrataMod.LOG.info("[strata-projectile] BLOCK body={} source={} phase={} impact={}t uuid={} tick={} projectile={} readyIn={} yaw={} pitch={}",
                     body.getScoreboardName(), BuiltInRegistries.ENTITY_TYPE.getKey(impact.source().getType()),
-                    blockingPhase, impact.ticks());
+                    blockingPhase, impact.ticks(), body.getUUID(), body.level().getGameTime(),
+                    strataProjectile, shield.remaining(body), body.getYRot(), body.getXRot());
         }
         return TaskState.RUNNING;
     }
 
     @Override
     public void stop(NumenPlayer body, StopReason why) {
+        if (dodging) body.controls().release(Key.FORWARD);
+        dodging = false;
         ShieldGuard.release(body, raisedShield);
         if (blockingPhase != null) {
             StrataMod.LOG.info("[strata-projectile] released body={} reason={}", body.getScoreboardName(), why);

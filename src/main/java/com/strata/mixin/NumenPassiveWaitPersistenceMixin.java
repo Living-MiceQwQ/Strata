@@ -11,7 +11,7 @@ abstract class NumenPassiveWaitPersistenceMixin {
     @Inject(method = "remember", at = @At("HEAD"), cancellable = true)
     private static void strata$doNotReplaceTheBodyTask(NumenPlayer body, String tool, String replay,
                                                      CallbackInfo callback) {
-        if ("numen.time.wait".equals(tool)) {
+        if ("numen.time.wait".equals(tool) || com.strata.agent.PassiveWaits.PORTAL.equals(tool)) {
             callback.cancel();
         }
     }

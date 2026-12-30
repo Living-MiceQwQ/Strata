@@ -56,6 +56,8 @@ final class LavaTerrain {
     }
 
     boolean aboveLava() {
+        if (com.strata.tactics.Footing.lava(body,body.getBoundingBox()
+                .expandTowards(body.getDeltaMovement().multiply(1,0,1)))) return true;
         if (body.onGround()) {
             return false;
         }

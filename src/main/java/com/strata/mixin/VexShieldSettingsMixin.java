@@ -18,6 +18,12 @@ abstract class VexShieldSettingsMixin {
     @Shadow @Final private ServerPlayer bot;
     @Shadow public abstract void reset();
 
+    // Numen Controls.apply already accounts for item use. Avoid stacking an attribute on the player.
+    @Inject(method = "applySpeedPenalty", at = @At("HEAD"), cancellable = true)
+    private void strata$nativeSlowdown(CallbackInfo ci) {
+        if (bot instanceof com.dwinovo.numen.api.entity.NumenPlayer) ci.cancel();
+    }
+
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void strata$shieldEnabled(LivingEntity target, boolean shieldInOffhand, CallbackInfo callback) {
         VexBodyControl control = VexBodyControl.active();

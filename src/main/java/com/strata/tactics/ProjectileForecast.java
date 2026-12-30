@@ -80,13 +80,13 @@ final class ProjectileForecast {
     }
 
     Paths assess(boolean hasShield) {
-        // Without a shield, only forecast projectiles close enough for a left click this tick.
-        AABB nearby = body.getBoundingBox().inflate(hasShield ? RANGE : body.entityInteractionRange() + 1);
+        // Unshielded bodies also need time to step off an incoming flight path.
+        AABB nearby = body.getBoundingBox().inflate(hasShield ? RANGE : 12);
         List<Shot> projectiles = level.getEntitiesOfClass(Projectile.class, nearby,
-                        projectile -> !projectile.isRemoved() && (hasShield || ProjectileReturn.supports(projectile)))
+                        projectile -> !projectile.isRemoved())
                 .stream().map(this::flying).filter(shot -> shot != null).toList();
-        List<AbstractSkeleton> archers = hasShield
-                ? level.getEntitiesOfClass(AbstractSkeleton.class, nearby, this::aimingAtBody) : List.of();
+        List<Mob> archers = hasShield
+                ? com.strata.navigation.ThreatField.nearby(body).stream().filter(this::aimingAtBody).toList() : List.of();
         if (projectiles.isEmpty() && archers.isEmpty()) {
             return new Paths(List.of(), List.of());
         }
@@ -103,7 +103,7 @@ final class ProjectileForecast {
             }
         }
         if (braking != null) {
-            for (AbstractSkeleton archer : archers) {
+            for (Mob archer : archers) {
                 recordDraw(archer, moving, movingHits);
                 recordDraw(archer, braking, brakingHits);
             }
@@ -114,13 +114,18 @@ final class ProjectileForecast {
         return new Paths(movingHits, brakingHits);
     }
 
-    private boolean aimingAtBody(AbstractSkeleton archer) {
-        return archer.isAlive() && archer.getTarget() == body && archer.isUsingItem()
-                && archer.getUseItem().is(Items.BOW) && archer.hasLineOfSight(body);
+    private boolean aimingAtBody(Mob archer) {
+        return archer.isAlive() && AutomaticThreats.targetOf(archer)==body
+                && (archer.isUsingItem() && archer.getUseItem().is(Items.BOW) || archer.isHolding(Items.CROSSBOW))
+                && archer.hasLineOfSight(body);
     }
 
-    private void recordDraw(AbstractSkeleton archer, AABB[] movement, List<Impact> impacts) {
-        int draw = Math.max(0, SKELETON_DRAW_TICKS - archer.getTicksUsingItem());
+    private void recordDraw(Mob archer, AABB[] movement, List<Impact> impacts) {
+        boolean crossbow=archer.isHolding(Items.CROSSBOW);
+        var weapon=crossbow ? (archer.getMainHandItem().is(Items.CROSSBOW) ? archer.getMainHandItem()
+                : archer.getOffhandItem()) : archer.getUseItem();
+        int draw = crossbow ? CrossbowTiming.draw(archer,weapon)
+                : Math.max(0, SKELETON_DRAW_TICKS - archer.getTicksUsingItem());
         if (draw >= HORIZON) {
             return;
         }
@@ -136,11 +141,13 @@ final class ProjectileForecast {
         Vec3 velocity = aim.add(0, aim.horizontalDistance() * 0.2F, 0).normalize().scale(1.6F);
         DamageSource damage = body.damageSources().arrow(null, archer);
         float strength = 2.0F + level.getDifficulty().getId() * 0.25F;
-        strength = EnchantmentHelper.modifyDamage(level, archer.getUseItem(), body, damage, strength);
+        strength = EnchantmentHelper.modifyDamage(level, weapon, body, damage, strength);
+        boolean piercing = crossbow && weapon.getEnchantments().keySet().stream()
+                .anyMatch(key -> key.is(net.minecraft.world.item.enchantment.Enchantments.PIERCING));
         boolean effect = archer.getType() == EntityType.BOGGED || archer.getType() == EntityType.STRAY
                 || archer.getType() == EntityType.PARCHED;
         Shot shot = new Shot(archer, Phase.DRAW, FlightType.ARROW, origin, velocity, draw, damage, strength,
-                false, false, effect, 0.05, 0.6F, null);
+                false, piercing, effect, 0.05, 0.6F, null);
         recordHit(shot, trace(shot), movement, impacts);
     }
 

@@ -10,6 +10,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProjectileForecastTest {
+    @Test
+    void severeAtTwoThirdsIncludingAbsorption() {
+        assertTrue(ProjectileDefenseChain.severe(8, 12));
+        assertTrue(ProjectileDefenseChain.severe(8.1, 12));
+        assertFalse(ProjectileDefenseChain.severe(7.99, 12));
+        assertFalse(ProjectileDefenseChain.severe(8, 12 + 2));
+    }
+
     private static final AABB BODY = new AABB(-0.3, 0, -0.3, 0.3, 1.8, 0.3);
 
     @Test

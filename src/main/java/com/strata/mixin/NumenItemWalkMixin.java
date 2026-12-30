@@ -82,6 +82,11 @@ abstract class NumenItemWalkMixin extends AbstractCompanionTask<MoveToTaskRecord
                     : strata$failPickup("The drop is gone before you could pick it up.", FailureType.TARGET_LOST));
             return;
         }
+        if (com.strata.pickup.PickupDecisions.of(player).approved(strata$drop.getUUID())
+                && com.strata.pickup.PickupSweep.of(player).collecting(strata$drop.getUUID())) {
+            callback.setReturnValue(strata$failPickup("Already collecting this approved item. Wait for receipt.", FailureType.UNKNOWN));
+            return;
+        }
         if (PickupGoal.inRange(player.getBoundingBox(), strata$drop.getBoundingBox())) {
             callback.setReturnValue(strata$waitForPickup());
         } else if (strata$waiting != 0) {
@@ -143,7 +148,7 @@ abstract class NumenItemWalkMixin extends AbstractCompanionTask<MoveToTaskRecord
 
     @Unique
     private void strata$refineGoal() {
-        PickupGoal goal = new PickupGoal(destination.goal(), strata$drop.getBoundingBox(), strata$tried);
+        PickupGoal goal = new PickupGoal(destination.goal(), strata$drop.getBoundingBox(), strata$tried, strata$drop.getUUID());
         nav.retarget(goal, destination.toward());
     }
 

@@ -55,6 +55,15 @@ final class StrataPlugin {
         numen.taskRunner(VexOrderRecord.class, VexOrderTask::new);
 
         numen.bundleContent(content("numen-work"));
+        numen.codec(com.strata.api.CreativeApi.Cells.class, com.strata.api.CreativeApi.CODEC);
+        numen.api("library", "Module scope: numen.module.save keeps code in this world. Cross-world reuse requires explicit review.", com.strata.api.LibraryApi.class);
+        numen.api("creative", "Remote design edits and contact pickup.", com.strata.api.CreativeApi.class);
+        numen.api("observe", "Read loaded regions and watch players.", com.strata.api.ObserveApi.class);
+        numen.registerEventType("strata_watch", true);
+        numen.api("subagent", "Delegate to your own Numen companions.", com.strata.api.SubagentApi.class);
+        numen.registerEventType("strata_delegate", true);
+        numen.api("plan", "Plan during background work.", com.strata.api.PlanApi.class);
+        numen.api("travel_state", "Portal confirmation.", com.strata.agent.PassiveWaits.class);
         numen.api(CraftingStationApi.GROUP, "Crafting station access.", CraftingStationApi.class);
         if (SurvivalPlans.enabled()) {
             numen.bundleContent(content("numen"));
@@ -78,7 +87,11 @@ final class StrataPlugin {
         ClearanceTools.register(numen);
         SurvivalSupplies.register(numen);
         PickupNeeds.register(numen);
+        numen.api("spawners", "Preselect spawner handling.", com.strata.tactics.SpawnerPolicy.class);
         RouteAdvice.register(numen);
+        com.strata.agent.LootWatch.register(numen);
+        com.strata.agent.ProgramControl.register(numen);
+        com.strata.tactics.EndCrystalNotice.register(numen);
         numen.contributeBodyState(ModelBody::describe);
 
         // Operator entry point: /numen strata probe

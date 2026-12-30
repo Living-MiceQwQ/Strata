@@ -1,0 +1,14 @@
+{
+  "strata.header.no_players": "守序善良",
+  "strata.header.other_players": "守序中立",
+  "strata.header.any_player": "混沌中立",
+  "strata.header.no_players.tip": "不攻击玩家和同伴。保留原方块权限。",
+  "strata.header.other_players.tip": "保护主人和同主同伴。爆炸范围内全可破坏才用水晶。",
+  "strata.header.any_player.tip": "可攻击主人和同伴。任何时候都可拆建筑！",
+  "strata.header.limit": "超过父同伴的档位上限。",
+  "strata.header.admin": "管理员权限",
+  "strata.header.admin.tip": "仅当前同伴，本次会话授予 OP 4。",
+  "strata.header.denied": "仅房主或 OP 4 可修改管理员权限。",
+  "strata.header.wait": "正在同步权限…",
+  "strata.header.offline": "同伴离线或不属于你。"
+}

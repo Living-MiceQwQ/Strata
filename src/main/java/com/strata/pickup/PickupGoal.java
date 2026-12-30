@@ -11,7 +11,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Refines Numen's item goal with strict overlap and excludes stands where approach failed. */
-public record PickupGoal(Goal nativeGoal, AABB item, LongSet tried) implements Goal {
+public record PickupGoal(Goal nativeGoal, AABB item, LongSet tried, java.util.UUID id) implements Goal {
     private static final double PICKUP_HORIZONTAL = 1.0;
     private static final double PICKUP_VERTICAL = 0.5;
 

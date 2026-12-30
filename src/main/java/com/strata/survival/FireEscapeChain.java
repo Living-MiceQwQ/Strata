@@ -38,8 +38,7 @@ import java.util.function.Predicate;
 /** Removes continuous fire exposure, then extinguishes residual fire using vanilla controls. */
 public final class FireEscapeChain implements Task, Reflex {
     public static final String ID = "strata_fire_escape";
-    private static final int WATER_TICKS = 10;
-    private static final int RECLAIM_TICKS = 36;
+    private static final int RECLAIM_TICKS = 46; // Preserve the original total source lifetime.
     private static final int NO_PROGRESS_TICKS = 10;
     private static final int SHORE_TICKS = 36;
     private static final int SURFACE_TICKS = 24;
@@ -341,7 +340,7 @@ public final class FireEscapeChain implements Task, Reflex {
                 Dousing water = water(body);
                 water.level = level;
                 water.pos = source.immutable();
-                water.collectAt = now(body) + WATER_TICKS;
+                water.placedAt = now(body);
                 StrataMod.LOG.info("[strata-fire] {} placed water to put out fire", body.getScoreboardName());
             }
             return;
@@ -350,7 +349,8 @@ public final class FireEscapeChain implements Task, Reflex {
 
     private static void reclaim(NumenPlayer body) {
         Dousing water = water(body);
-        if (now(body) < water.collectAt || !canAlter(body, water.pos, Items.BUCKET)) {
+        if (!readyToReclaim(now(body) - water.placedAt, body.isOnFire())
+                || !canAlter(body, water.pos, Items.BUCKET)) {
             return;
         }
         body.look().at(Vec3.atCenterOf(water.pos));
@@ -358,9 +358,14 @@ public final class FireEscapeChain implements Task, Reflex {
             Hotbar.Grip grip = body.hotbar().grip(Items.BUCKET);
             if (use(body, grip, Items.BUCKET) && !isWaterSource(body.level(), water.pos)) {
                 water.pos = null;
-                StrataMod.LOG.info("[strata-fire] {} reclaimed the extinguishing water", body.getScoreboardName());
+                StrataMod.LOG.info("[strata-fire] {} reclaimed the extinguishing water elapsedTicks={}",
+                        body.getScoreboardName(), now(body) - water.placedAt);
             }
         }
+    }
+
+    static boolean readyToReclaim(long elapsed, boolean burning) {
+        return elapsed >= 1 && !burning;
     }
 
     private static boolean canAlter(NumenPlayer body, BlockPos pos, Item item) {
@@ -406,11 +411,11 @@ public final class FireEscapeChain implements Task, Reflex {
     private static final class Dousing {
         private Level level;
         private BlockPos pos;
-        private long collectAt;
+        private long placedAt;
 
         private boolean available(NumenPlayer body) {
             if (pos != null && (body.level() != level || !body.isAlive()
-                    || now(body) > collectAt + RECLAIM_TICKS || !isWaterSource(level, pos)
+                    || now(body) - placedAt > RECLAIM_TICKS || !isWaterSource(level, pos)
                     || find(body, stack -> stack.is(Items.BUCKET)) < 0)) {
                 pos = null;
             }

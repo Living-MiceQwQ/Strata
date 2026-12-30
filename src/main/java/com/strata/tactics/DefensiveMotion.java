@@ -18,6 +18,10 @@ final class DefensiveMotion {
     private DefensiveMotion() {}
 
     static AABB[] predict(NumenPlayer body, int ticks, boolean brake) {
+        return predict(body, ticks, brake, false);
+    }
+
+    static AABB[] predict(NumenPlayer body, int ticks, boolean brake, boolean requireLoaded) {
         AABB[] boxes = new AABB[ticks + 1];
         boxes[0] = body.getBoundingBox();
         Vec3 velocity = body.getDeltaMovement();
@@ -46,10 +50,16 @@ final class DefensiveMotion {
                     : body.isSprinting() ? 0.026 : 0.02;
             Vec3 step = velocity.add(input.scale(acceleration));
             if (i == 1 && ground && !brake && body.controls().held(Key.JUMP)) {
-                step = new Vec3(step.x, Math.max(step.y, body.getAttributeValue(Attributes.JUMP_STRENGTH)), step.z);
+                var boost = body.getEffect(MobEffects.JUMP_BOOST);
+                double power = body.getAttributeValue(Attributes.JUMP_STRENGTH)
+                        + (boost == null ? 0 : .1 * (1 + boost.getAmplifier()));
+                step = new Vec3(step.x, Math.max(step.y, power), step.z);
+                if (body.isSprinting() || body.controls().held(Key.SPRINT))
+                    step = step.add(Vec3.directionFromRotation(0, body.getYRot()).scale(.2));
             }
             AABB swept = box.expandTowards(step);
             if (!loaded(level, new Vec3(swept.minX, swept.minY, swept.minZ), new Vec3(swept.maxX, swept.maxY, swept.maxZ))) {
+                if (requireLoaded) return null;
                 for (int j = i; j <= ticks; j++) {
                     boxes[j] = box;
                 }

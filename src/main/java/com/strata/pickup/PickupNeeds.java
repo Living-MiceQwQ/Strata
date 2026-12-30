@@ -25,8 +25,10 @@ public final class PickupNeeds {
 
     public static void register(NumenApi numen) {
         PickupSources.register();
+        numen.registerEventType(PickupDecisions.EVENT, false);
+        PickupDecisions.events = numen;
         numen.api("needs", "Automatic pickup within 8 blocks and from your kills and mining. "
-                + "View and edit your persistent item needs.", PickupNeeds.class);
+                + "Requested mining and kill drops bypass needs. Clearance and defense drops respect them.", PickupNeeds.class);
     }
 
     public static PickupList of(NumenPlayer body) {
@@ -58,16 +60,39 @@ public final class PickupNeeds {
         return new Results(page, pages, items);
     }
 
+    public record Decision(@Doc("Pickup request token.") String request, @Doc("Approve this drop.") boolean allow) {}
+
+    @Fn("Answer a pending pickup request. Routes over 15 seconds or with unknown total cost require approval.")
+    @Example("strata.needs.decide('token', true)")
+    public static String decide(ServerCall call, Decision args) {
+        return PickupDecisions.of(call.her()).decide(call.her(), args.request(), args.allow());
+    }
+
     public record Named(@Doc("Item ID.") Item item) {}
     public record Change(@Doc("Item ID.") Item item,
                          @Doc("Target quantity. -1 means unlimited, 0 disables.") @Omitted("keep target or enable unlimited")
                          Optional<Integer> count,
                          @Doc("Larger priorities win.") @Omitted("keep priority, default 0") Optional<Integer> priority) {}
 
-    @Fn("Look up a pickup goal, including disabled items.")
+    public record Stock(String item, int count, int priority, int carried, int storage_capacity, String reason) {}
+
+    @Fn("Goal, carried count and additional storage for the default item. Custom components may stack differently.")
     @Example("strata.needs.get('bread')")
-    public static Entry get(ServerCall call, Named args) {
-        return entry(of(call.her()), args.item());
+    public static Stock get(ServerCall call, Named args) {
+        var goal = entry(of(call.her()), args.item());
+        var sample = args.item().getDefaultInstance();
+        int carried = 0, room = 0;
+        for (var stack : call.her().getInventory().getNonEquipmentItems()) {
+            if (stack.isEmpty()) room += sample.getMaxStackSize();
+            else if (stack.is(args.item())) {
+                carried += stack.getCount();
+                if (net.minecraft.world.item.ItemStack.isSameItemSameComponents(stack, sample))
+                    room += Math.max(0, stack.getMaxStackSize() - stack.getCount());
+            }
+        }
+        String reason = goal.count() == 0 ? "disabled" : goal.count() > 0 && carried >= goal.count()
+                ? "goal_met" : room == 0 ? "full" : "wanted";
+        return new Stock(goal.item(), goal.count(), goal.priority(), carried, room, reason);
     }
 
     @Fn("Add or change an automatic pickup goal. Stops detours when inventory reaches the target.")

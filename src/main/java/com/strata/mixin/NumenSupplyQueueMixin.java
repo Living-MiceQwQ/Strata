@@ -15,11 +15,11 @@ abstract class NumenSupplyQueueMixin implements SupplyInbox {
     @Shadow @Final private EventQueue.Journal journal;
 
     @Override
-    public boolean strata$refreshSupplies(EventQueue.Entry latest) {
+    public boolean strata$refreshNotice(String type, EventQueue.Entry latest) {
         boolean found = false;
         for (var pending = entries.listIterator(); pending.hasNext();) {
             EventQueue.Entry entry = pending.next();
-            if (!SurvivalSupplies.EVENT.equals(entry.type())) {
+            if (!type.equals(entry.type())) {
                 continue;
             }
             if (found || latest == null) {

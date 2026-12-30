@@ -45,7 +45,7 @@ public final class AutomaticThreats {
 
     private AutomaticThreats() {}
 
-    /** Armor-adjusted HP. Losing all pursuers still ends a retreat immediately. */
+    /** Armor-adjusted HP. The grace timer is managed by FleeChain. */
     public static boolean lowHealth(double effectiveHealth, boolean fleeing) {
         return fleeing ? effectiveHealth < 14 : effectiveHealth <= 8;
     }
@@ -81,7 +81,7 @@ public final class AutomaticThreats {
         return !withinMeleeThreat(body, mob) && hasRangedAttack(mob) && !hasRangedDefense(body);
     }
 
-    static boolean hasRangedDefense(NumenPlayer body) {
+    public static boolean hasRangedDefense(NumenPlayer body) {
         var inventory = body.getInventory();
         boolean bowsEnabled = RangedSupport.enabled(body);
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
@@ -97,7 +97,7 @@ public final class AutomaticThreats {
         AutomaticThreats state = body.state(AutomaticThreats.class, AutomaticThreats::new);
         if (state.pursuitLevel != body.level() || state.pursuitTick != body.level().getGameTime()) {
             var found = new ArrayList<Mob>();
-            for (Mob mob : Menace.hostilesAround(body, RANGED_DISTANCE)) {
+            for (Mob mob : com.strata.navigation.ThreatField.nearby(body)) {
                 if (isCandidate(body, mob) && canEngage(body, mob)) {
                     found.add(mob);
                 }
@@ -159,7 +159,7 @@ public final class AutomaticThreats {
         }
 
         UUID id = target.getUUID();
-        if (body.hasLineOfSight(target)) {
+        if (StrikePoint.visible(body,target) || com.strata.navigation.ReturnRisk.of(body).recent(body,id)) {
             obstructions.remove(id);
             return true;
         }

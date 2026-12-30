@@ -38,20 +38,42 @@ final class RangedSupport {
         return -1;
     }
 
-    static Aim dragonShot(NumenPlayer body, EnderDragon dragon) {
+    static Aim assistedShot(NumenPlayer body, net.minecraft.world.entity.LivingEntity target) {
         var stack = body.getMainHandItem();
+        return shot(body,target,stack);
+    }
+
+    static double effectiveRange(NumenPlayer body, ItemStack stack) {
+        var weapon = RangedWeapons.of(stack).orElse(null);
+        double nativeRange = weapon == null ? 0.0 : weapon.handling(body, stack).maxRange();
+        return Math.max(nativeRange, RangedTactics.MAX_BOW_RANGE);
+    }
+
+    static boolean canShoot(NumenPlayer body, net.minecraft.world.entity.LivingEntity target) {
+        int slot = available(body);
+        if (slot < 0) return false;
+        return shot(body, target, body.getInventory().getItem(slot)) != null;
+    }
+
+    static Aim shot(NumenPlayer body, net.minecraft.world.entity.LivingEntity target, ItemStack stack) {
         var weapon = RangedWeapons.of(stack).orElse(null);
         if (weapon == null || !usable(body, stack)) {
             return null;
         }
         Flight flight = weapon.flight(body, stack);
         if (WeaponSelector.getType(stack) == WeaponType.BOW && flight instanceof Flight.Arc arc) {
-            flight = new Flight.Arc(FULL_DRAW_SPEED, arc.gravity(), arc.drag(),
+            float power = body.isUsingItem() && body.getUseItem() == stack
+                    ? net.minecraft.world.item.BowItem.getPowerForTime(body.getTicksUsingItem()) : 1f;
+            if (power < 0.1f) return null;
+            flight = new Flight.Arc(FULL_DRAW_SPEED * power, arc.gravity(), arc.drag(),
                     arc.hitboxRadius(), arc.copiesShooterVelocity());
         }
+        double range = effectiveRange(body, stack);
+        if (!(target instanceof EnderDragon dragon))
+            return Ballistics.findShot(body.level(), body, target, flight, range);
         // The dragon itself is not pickable. Only the parts can intercept an arrow.
         for (Entity part : dragon.getSubEntities()) {
-            Aim aim = Ballistics.findShot(body.level(), body, part, flight, weapon.handling(body, stack).maxRange());
+            Aim aim = Ballistics.findShot(body.level(), body, part, flight, range);
             if (aim != null) {
                 return aim;
             }

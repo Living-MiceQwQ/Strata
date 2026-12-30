@@ -55,6 +55,11 @@ abstract class VexHealingSettingsMixin {
     private void strata$healingEnabled(boolean inCombat, LivingEntity target, boolean crystalling,
                                        CallbackInfoReturnable<Boolean> callback) {
         VexBodyControl control = VexBodyControl.active();
+        if (control!=null && control.controls(bot) && bot instanceof NumenPlayer body && !body.isUsingItem()
+                && com.strata.tactics.CombatEngagement.of(body).exposedToMelee(target)) {
+            callback.setReturnValue(false);
+            return;
+        }
         if (control != null && control.controls(bot) && (!TacticalSettings.healingEnabled()
                 || (target == null && bot instanceof NumenPlayer body && VexDriver.isStandbyOwner(body)))) {
             abortHealing();

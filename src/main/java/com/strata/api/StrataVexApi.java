@@ -44,10 +44,22 @@ public final class StrataVexApi {
         if (!(target instanceof LivingEntity || target instanceof EndCrystal) || !target.isAlive()) {
             throw new ApiError(ErrorKind.NOT_FOUND, "Expected a live entity or End crystal", null);
         }
-        if (target instanceof LivingEntity living && !VexTargeting.admits(call.her(), living, true)) {
-            throw new ApiError(ErrorKind.DENIED, "This target cannot be attacked", null);
-        }
-        return order(call, new VexOrder.Attack(target.getUUID(), target.getName().getString()), 2_400);
+        var blocked = attackBlock(call.her(), target);
+        if (blocked != null) throw blocked;
+        return order(call, new VexOrder.Attack(target, target.getName().getString()), 2_400);
+    }
+
+    static ApiError attackBlock(com.dwinovo.numen.api.entity.NumenPlayer body, Entity target) {
+        if (!TacticalSettings.enabled())
+            return new ApiError(ErrorKind.DENIED, "Vex execution is disabled on this server", null);
+        if (target instanceof LivingEntity living && !VexTargeting.admits(body, living, true))
+            return new ApiError(ErrorKind.DENIED, VexTargeting.denial(body, living), null);
+        var verdict = com.dwinovo.numen.api.permission.Permission.judge(body,
+                com.dwinovo.numen.api.permission.Action.attack(target));
+        if (!verdict.allowed())
+            return new ApiError(verdict.kind() == com.dwinovo.numen.permission.Verdict.Kind.ASK
+                    ? ErrorKind.NEEDS_CONSENT : ErrorKind.DENIED, verdict.reason(), null);
+        return null;
     }
 
     static Job<Outcome> order(ServerCall call, VexOrder order, int budget) {

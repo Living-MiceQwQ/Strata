@@ -27,14 +27,14 @@ public final class ClearanceTools {
     private ClearanceTools() {}
 
     public static void register(NumenApi numen) {
-        numen.registerEventType(MISSING_TOOL_EVENT, true);
+        numen.registerEventType(MISSING_TOOL_EVENT, false);
         events = numen;
     }
 
     public static Mouse.Strike dig(NumenPlayer body, BlockPos pos, Consumer<BodyAction> recordAction,
                                    Supplier<Mouse.Strike> strike) {
         BlockState state = body.level().getBlockState(pos);
-        if (body.isCreative() || !state.requiresCorrectToolForDrops()
+        if (body.isCreative()
                 || body.getMainHandItem().isCorrectToolForDrops(state)) {
             return strike.get();
         }
@@ -42,16 +42,29 @@ public final class ClearanceTools {
         int slot = matchingSlot(body, state);
         if (slot >= 0) {
             body.hotbar().hold(slot).ifPresent(recordAction);
+        } else if (!state.requiresCorrectToolForDrops()
+                && body.getMainHandItem().isDamageableItem()
+                && !ToolSelection.isEffective(body.getMainHandItem(), state)) {
+            int safe = ToolSelection.safeNonDamageableSlot(body.getInventory().getNonEquipmentItems());
+            if (safe >= 0) {
+                body.hotbar().hold(safe).ifPresent(recordAction);
+            }
+        }
+        if (state.requiresCorrectToolForDrops() && !body.getMainHandItem().isCorrectToolForDrops(state)) {
+            report(body,pos,state);
+            return new Mouse.Strike.Refused(pos,Mouse.Refusal.SERVER);
         }
         Mouse.Strike result = strike.get();
-        if (slot < 0 && result instanceof Mouse.Strike.Swinging swing && swing.pressed()) {
+        if (result instanceof Mouse.Strike.Swinging swing && swing.pressed()
+                && SurvivalPolicy.warn(body.getMainHandItem().isCorrectToolForDrops(state),
+                        state.getDestroyProgress(body,body.level(),pos))) {
             report(body, pos, state);
         }
         return result;
     }
 
     // Numen has already made its speed-based choice. Look for a matching tool if needed.
-    private static int matchingSlot(NumenPlayer body, BlockState state) {
+    public static int matchingSlot(NumenPlayer body, BlockState state) {
         var carried = body.getInventory().getNonEquipmentItems();
         for (int slot = 0; slot < carried.size(); slot++) {
             if (carried.get(slot).isCorrectToolForDrops(state)) {
@@ -61,7 +74,7 @@ public final class ClearanceTools {
         return body.getOffhandItem().isCorrectToolForDrops(state) ? Hotbar.OFFHAND : -1;
     }
 
-    private static void report(NumenPlayer body, BlockPos pos, BlockState state) {
+    static void report(NumenPlayer body, BlockPos pos, BlockState state) {
         TaskRecord<?> task = CompanionTickDispatcher.currentTaskFor(body.getUUID());
         if (events == null || !(task instanceof ClearanceNotices notices) || task.getState() != TaskState.RUNNING
                 || !EventTypes.isRegistered(MISSING_TOOL_EVENT) || !notices.strata$firstToolShortage(state.getBlock())) {
@@ -73,11 +86,11 @@ public final class ClearanceTools {
         String taskId = task.publicId();
         events.emit(body, MISSING_TOOL_EVENT,
                 Map.of("task_id", taskId, "block", block, "pos", pos.toShortString()),
-                "No suitable tool to clear %s. Need %s. Run numen.task.stop({task_id='%s'}) or keep digging?"
-                        .formatted(block, tool, taskId), true);
+                "No suitable tool to clear %s. Need %s. Clearance may be slow."
+                        .formatted(block, tool), false);
     }
 
-    private static String requiredTool(BlockState state) {
+    static String requiredTool(BlockState state) {
         String tool;
         if (state.is(BlockTags.MINEABLE_WITH_PICKAXE)) {
             tool = "pickaxe";

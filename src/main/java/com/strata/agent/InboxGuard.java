@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
 public final class InboxGuard {
     public enum Change { ADDED, REPLACED, IGNORED, EVICTED }
     private static final Set<String> CRITICAL = Set.of("query", "compact", "clear", "goal", "task_finished",
-            "death", "respawned", "removed", "dimension_change", "program_stopped", "permission", "permission_request");
+            "death", "respawned", "removed", "dimension_change", "program_stopped", "permission", "permission_request", "strata_watch", "strata_delegate", "strata_pickup_request");
     private static final Set<String> BOUNDARY = Set.of("clear", "compact", "death", "respawned",
             "dimension_change", "removed", "program_stopped", "task_finished");
     private static final Pattern ATTRIBUTE = Pattern.compile(" ([a-z_]+)=\"([^\"]*)\"");

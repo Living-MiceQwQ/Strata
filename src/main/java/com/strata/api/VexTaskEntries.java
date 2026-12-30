@@ -93,7 +93,7 @@ final class VexTaskEntries {
             }
             int duration = seconds * 20;
             return StrataVexApi.order(call,
-                    new VexOrder.Follow(player.getUUID(), elytra, formation, distance, duration, owner), duration + 20);
+                    new VexOrder.Follow(player, elytra, formation, distance, duration), duration + 20);
         }
         Map<String, Object> nativeArgs = new HashMap<>(Map.of("distance", (long) distance, "seconds", (long) seconds));
         if (!owner) {

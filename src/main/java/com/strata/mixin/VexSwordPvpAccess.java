@@ -15,5 +15,6 @@ public interface VexSwordPvpAccess {
     @Invoker("findTarget") LivingEntity strata$findTarget();
     @Invoker("findAutoTarget") LivingEntity strata$findAutoTarget(EffectiveSettings settings, String name);
     @Accessor("healingController") HealingController strata$healing();
+    @Accessor("rangedController") vexbot.bot.ai.RangedController strata$ranged();
     @Accessor("pathFollower") PathFollower strata$pathFollower();
 }

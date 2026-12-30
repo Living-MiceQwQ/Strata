@@ -6,6 +6,10 @@ import com.dwinovo.numen.api.task.TaskRecord;
 import com.dwinovo.numen.api.task.TaskResult;
 import com.dwinovo.numen.api.task.TaskState;
 import com.dwinovo.numen.task.wait.WaitTaskRecord;
+import com.dwinovo.numen.api.sdk.Doc;
+import com.dwinovo.numen.api.sdk.Fn;
+import com.dwinovo.numen.api.sdk.Job;
+import com.dwinovo.numen.api.sdk.ServerCall;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,7 +17,16 @@ import java.util.function.Consumer;
 
 /** Waits suspend their Lua caller without occupying either of Numen's body slots. */
 public final class PassiveWaits {
-    private record Wait(WaitTaskRecord record, Consumer<TaskResult> reply) {}
+    public static final String PORTAL = "strata.travel_state.changed";
+    private record Wait(WaitTaskRecord record, Consumer<TaskResult> reply, Object origin) {}
+
+    public record Origin(@Doc("Starting dimension.") String dimension) {}
+
+    @Fn("Wait up to six seconds for a dimension change after entering a portal.")
+    public static Job<Double> changed(ServerCall call, Origin origin) {
+        boolean same = call.her().level().dimension().identifier().toString().equals(origin.dimension());
+        return Job.of(new WaitTaskRecord(call, same ? 6 : 0.05));
+    }
 
     private final List<Wait> pending = new ArrayList<>();
 
@@ -24,7 +37,7 @@ public final class PassiveWaits {
     public void start(NumenPlayer body, WaitTaskRecord record, Consumer<TaskResult> reply) {
         record.markStarted(body.level().getGameTime());
         record.setState(TaskState.RUNNING);
-        pending.add(new Wait(record, reply));
+        pending.add(new Wait(record, reply, PORTAL.equals(record.getToolName()) ? body.level().dimension() : null));
     }
 
     public TaskRecord<?> byCall(String id) {
@@ -48,7 +61,8 @@ public final class PassiveWaits {
         long now = body.level().getGameTime();
         for (Wait wait : List.copyOf(pending)) {
             WaitTaskRecord record = wait.record();
-            if (!record.getState().isTerminal() && now < record.until) {
+            if (!record.getState().isTerminal() && now < record.until
+                    && (wait.origin() == null || wait.origin() == body.level().dimension())) {
                 continue;
             }
             pending.remove(wait);

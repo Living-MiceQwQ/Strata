@@ -31,7 +31,7 @@ abstract class VexLevelPermissionMixin {
         Action action = next.isAir() ? Action.breakBlock(pos, previous)
                 : next.is(previous.getBlock()) ? Action.useBlock(pos, previous)
                 : Action.place(pos, previous, next.getBlock().asItem());
-        if (!control.allow(action)) {
+        if (control.protects(pos, next.isAir()) || !control.allow(action)) {
             callback.setReturnValue(false);
         }
     }
@@ -43,7 +43,7 @@ abstract class VexLevelPermissionMixin {
         VexBodyControl control = VexBodyControl.active();
         Level level = (Level) (Object) this;
         if (control != null && control.controls(level)
-                && !control.allow(Action.breakBlock(pos, level.getBlockState(pos)))) {
+                && (control.protects(pos, true) || !control.allow(Action.breakBlock(pos, level.getBlockState(pos))))) {
             callback.setReturnValue(false);
         }
     }

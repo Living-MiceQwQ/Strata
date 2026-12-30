@@ -35,6 +35,7 @@ public final class FallRescue {
     private static final double AIR_DRAG = Kinematics.AIR_DRAG;
 
     private long evaluatedAt = Long.MIN_VALUE;
+    private long mlgWaterGraceUntil = Long.MIN_VALUE;
     private Aim alignment;
     private BlockPos approach;
     private boolean intervening;
@@ -42,6 +43,18 @@ public final class FallRescue {
 
     public static FallRescue of(NumenPlayer body) {
         return body.state(FallRescue.class, FallRescue::new);
+    }
+
+    public void markWaterReclaiming(NumenPlayer body) {
+        mlgWaterGraceUntil = body.level().getGameTime() + 10L;
+    }
+
+    public void clearWaterReclaiming() {
+        mlgWaterGraceUntil = Long.MIN_VALUE;
+    }
+
+    public static boolean reclaimingWater(NumenPlayer body) {
+        return of(body).mlgWaterGraceUntil >= body.level().getGameTime();
     }
 
     public boolean needsClutch(NumenPlayer body, boolean hasCushion) {

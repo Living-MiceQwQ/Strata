@@ -1,0 +1,14 @@
+{
+  "strata.header.no_players": "Lawful Good",
+  "strata.header.other_players": "Lawful Neutral",
+  "strata.header.any_player": "Chaotic Neutral",
+  "strata.header.no_players.tip": "No player or companion targets. Normal block permissions.",
+  "strata.header.other_players.tip": "Protects owner and allies. Crystals require permission for the entire blast.",
+  "strata.header.any_player.tip": "Can attack owner and companions. Unrestricted block breaking at all times!",
+  "strata.header.limit": "Above the parent companion's limit.",
+  "strata.header.admin": "Admin",
+  "strata.header.admin.tip": "Grant this companion OP 4 for this session.",
+  "strata.header.denied": "Only the host or a level 4 operator can change admin access.",
+  "strata.header.wait": "Syncing permissions…",
+  "strata.header.offline": "Companion offline or not yours."
+}

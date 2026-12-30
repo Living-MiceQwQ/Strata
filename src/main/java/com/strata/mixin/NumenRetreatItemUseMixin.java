@@ -16,8 +16,9 @@ abstract class NumenRetreatItemUseMixin {
     @Shadow @Final private ServerPlayer body;
 
     @Inject(method = "stopUse", at = @At("HEAD"), cancellable = true)
-    private void strata$finishTheBite(CallbackInfo callback) {
-        if (body instanceof NumenPlayer companion && BodySchedule.of(companion).preservesMeal(companion)) {
+    private void strata$preserveUse(CallbackInfo callback) {
+        if (body instanceof NumenPlayer companion && (BodySchedule.of(companion).preservesMeal(companion)
+                || com.strata.tactics.ShellShot.of(companion).interceptRelease())) {
             callback.cancel();
         }
     }

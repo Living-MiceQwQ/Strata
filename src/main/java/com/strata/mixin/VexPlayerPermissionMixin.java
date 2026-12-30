@@ -17,6 +17,12 @@ abstract class VexPlayerPermissionMixin {
 
     @Inject(method = "attack", at = @At("HEAD"), cancellable = true)
     private void strata$checkAttack(Entity target, CallbackInfo callback) {
+        if ((Object) this instanceof com.dwinovo.numen.api.entity.NumenPlayer body
+                && target instanceof ServerPlayer
+                && !com.dwinovo.numen.api.permission.Permission.judge(body, Action.attack(target)).allowed()) {
+            callback.cancel();
+            return;
+        }
         VexBodyControl control = VexBodyControl.active();
         if (control != null && control.controls((ServerPlayer) (Object) this) && !control.allowAttack(target)) {
             callback.cancel();

@@ -33,6 +33,20 @@ public final class PickupSources {
 
     private static final Map<ServerLevel, Map<UUID, Set<UUID>>> SOURCES = new WeakHashMap<>();
     private static final ThreadLocal<NumenPlayer> KILLER = new ThreadLocal<>();
+    private static final ThreadLocal<NumenPlayer> TARGET_BREAK = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> TARGET_KILL = new ThreadLocal<>();
+    public static boolean targetBreak(NumenPlayer b) { return TARGET_BREAK.get() == b; }
+    public static boolean targetKill() { return Boolean.TRUE.equals(TARGET_KILL.get()); }
+
+    public static boolean breaking(NumenPlayer body, net.minecraft.core.BlockPos pos, java.util.function.BooleanSupplier run) {
+        var previous = TARGET_BREAK.get();
+        var task = com.dwinovo.numen.api.task.CompanionTickDispatcher.currentTaskFor(body.getUUID());
+        boolean target = task instanceof com.dwinovo.numen.task.dig.DigTaskRecord dig
+                && dig.wantsAt(pos, body.level().getBlockState(pos));
+        TARGET_BREAK.set(target ? body : null);
+        try { return run.getAsBoolean(); }
+        finally { if (previous == null) TARGET_BREAK.remove(); else TARGET_BREAK.set(previous); }
+    }
     private static boolean registered;
 
     private PickupSources() {}
@@ -52,12 +66,15 @@ public final class PickupSources {
         return KILLER.get();
     }
 
-    public static void loot(NumenPlayer killer, Runnable generate) {
+    public static void loot(NumenPlayer killer, boolean requested, Runnable generate) {
+        Boolean old = TARGET_KILL.get();
+        TARGET_KILL.set(requested);
         NumenPlayer previous = KILLER.get();
         KILLER.set(killer);
         try {
             generate.run();
         } finally {
+            if (old == null) TARGET_KILL.remove(); else TARGET_KILL.set(old);
             if (previous == null) KILLER.remove();
             else KILLER.set(previous);
         }

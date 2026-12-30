@@ -27,8 +27,11 @@ public final class StrataEvents {
     private StrataEvents() {}
 
     public static void onSpawn(NumenPlayer body) {
+        com.strata.agent.ProgramControl.spawned(body);
         NumenBodies.remember(body);
-        SurvivalPlans.Snapshot recovery = SurvivalPlans.enabled() ? SurvivalPlans.onSpawn(body) : null;
+        com.strata.agent.Abilities.refresh(body);
+        boolean survival = !body.isCreative() && !body.isSpectator();
+        SurvivalPlans.Snapshot recovery = survival && SurvivalPlans.enabled() ? SurvivalPlans.onSpawn(body) : null;
         StrataMod.LOG.info("[strata] companion_spawn name={} uuid={} owner={} at={}",
                 body.getName().getString(), body.getUUID(), body.ownerName(), body.blockPosition().toShortString());
         if (recovery != null && recovery.recovering()) {
@@ -39,7 +42,7 @@ public final class StrataEvents {
         boolean probeEnabled = Boolean.getBoolean("strata.spawn-probe.enabled");
         boolean survivalActive = recovery != null && recovery.stage() != SurvivalStage.IDLE
                 && recovery.stage() != SurvivalStage.COMPLETE;
-        if (probeEnabled && !survivalActive) {
+        if (survival && probeEnabled && !survivalActive) {
             // One small walk per fresh body. A survival plan owns its first task chain,
             // so the compatibility probe must not move that body behind its back.
             BlockPos target = body.blockPosition().offset(3, 0, 0);
@@ -52,22 +55,26 @@ public final class StrataEvents {
     }
 
     public static void onRemove(NumenPlayer body) {
+        com.strata.api.ChildPrograms.invalidate(body);
+        com.strata.pickup.PickupDecisions.discard(body);
         VexOrderTask.releaseBody(body);
         CombatEngagement.of(body).release();
         VexDriver.releaseBody(body);
         NumenBodies.forget(body);
+        com.strata.agent.Abilities.forget(body);
         StrataTasks.clear(body.getUUID());
         StrataMod.LOG.info("[strata] companion_remove name={} uuid={}", body.getName().getString(), body.getUUID());
     }
 
     public static void onDeath(NumenPlayer body) {
-        // A death event can arrive before REMOVE. Clear the Strata-side task slot here so
-        // an operator cannot later cancel a task whose body has already died.
-        VexOrderTask.releaseBody(body);
-        CombatEngagement.of(body).release();
-        VexDriver.releaseBody(body);
+        com.strata.agent.ProgramControl.died(body);
+        com.strata.api.ChildPrograms.invalidate(body);
+        com.dwinovo.numen.api.program.ServerPrograms.stop(body);
+        // ServerPrograms.stop only cancels the script. Release detached jobs and movement too.
+        com.strata.agent.Abilities.stop(body);
+        com.strata.pickup.PickupDecisions.discard(body);
         StrataTasks.clear(body.getUUID());
-        if (SurvivalPlans.enabled()) {
+        if (!body.isCreative() && !body.isSpectator() && SurvivalPlans.enabled()) {
             SurvivalPlans.Snapshot recovery = SurvivalPlans.onDeath(body);
             StrataMod.LOG.info("[strata] companion_death name={} uuid={} survivalStage={} deaths={} lastDeath={}",
                     body.getName().getString(), body.getUUID(), recovery.stage(), recovery.deaths(), recovery.lastDeath());
@@ -77,9 +84,10 @@ public final class StrataEvents {
     }
 
     public static void onTaskFinished(CompanionEvent.TaskFinished finished) {
+        com.strata.api.ChildPrograms.terminal(finished.companion().getUUID(), finished.taskId(), finished.status());
         StrataTasks.finished(finished.companion().getUUID(), finished.taskId());
-        StrataMod.LOG.info("[strata] task_finished id={} task={} status={} result={}",
-                finished.taskId(), finished.task(), finished.status(), finished.result());
+        StrataMod.LOG.info("[strata] task_finished id={} task={} status={} result={} body={}",
+                finished.taskId(), finished.task(), finished.status(), finished.result(), finished.companion().getUUID());
     }
 
     public static void onRunStarted(CompanionEvent.RunStarted started) {

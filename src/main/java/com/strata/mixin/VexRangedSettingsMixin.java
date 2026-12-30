@@ -15,7 +15,7 @@ abstract class VexRangedSettingsMixin {
     @Inject(method = "useBows", at = @At("HEAD"), cancellable = true)
     private void strata$useBows(CallbackInfoReturnable<Boolean> callback) {
         VexBodyControl control = VexBodyControl.active();
-        if (control != null && (!TacticalSettings.rangedEnabled() || CombatTargets.of(control.target()) == CombatTargets.MELEE)) {
+        if (control != null && (!TacticalSettings.rangedEnabled() || CombatTargets.of(control.target()) != CombatTargets.NORMAL)) {
             callback.setReturnValue(false);
         }
     }

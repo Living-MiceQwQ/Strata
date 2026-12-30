@@ -2,6 +2,7 @@ package com.strata.mixin;
 
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.strata.pickup.PickupList;
+import com.strata.tactics.SpawnerPolicy;
 import com.strata.pickup.PickupNeeds;
 import com.strata.pickup.PickupOrigin;
 import com.strata.pickup.PickupSources;
@@ -33,6 +34,7 @@ abstract class PickupNeedsMixin {
     @Inject(method = "addAdditionalSaveData", at = @At("TAIL"))
     private void strata$writeGoals(ValueOutput output, CallbackInfo ci) {
         if ((Object) this instanceof NumenPlayer body) {
+            output.store("strata:spawners", SpawnerPolicy.CODEC, SpawnerPolicy.of(body).overrides);
             output.store(STRATA_NEEDS, PickupList.CODEC, PickupNeeds.of(body));
         }
     }
@@ -40,6 +42,7 @@ abstract class PickupNeedsMixin {
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void strata$readGoals(ValueInput input, CallbackInfo ci) {
         if ((Object) this instanceof NumenPlayer body) {
+            input.read("strata:spawners", SpawnerPolicy.CODEC).ifPresent(SpawnerPolicy.of(body).overrides::putAll);
             input.read(STRATA_NEEDS, PickupList.CODEC).ifPresent(PickupNeeds.of(body)::restore);
         }
     }
@@ -47,6 +50,7 @@ abstract class PickupNeedsMixin {
     @Inject(method = "restoreFrom", at = @At("TAIL"))
     private void strata$carryGoals(ServerPlayer old, boolean alive, CallbackInfo ci) {
         if ((Object) this instanceof NumenPlayer body && old instanceof NumenPlayer previous) {
+            SpawnerPolicy.of(body).overrides.putAll(SpawnerPolicy.of(previous).overrides);
             PickupNeeds.of(body).restore(PickupNeeds.of(previous));
         }
     }

@@ -45,6 +45,15 @@ class BlastEscapeTest {
         assertTrue(ShieldGuard.canBlockInTime(1, 0));
     }
 
+    @Test
+    void hazardCloudIsMarkedUnblockable() {
+        BlastEscape.Blast cloud = new BlastEscape.Blast(
+                UUID.randomUUID(), "hazard_cloud", Vec3.ZERO, Vec3.ZERO, Vec3.ZERO, 4.5, 1, false);
+        assertFalse(cloud.blockable());
+        assertTrue(cloud.threatens(new Vec3(1, 0, 0)));
+        assertTrue(blast(2, 6, 30).blockable());
+    }
+
     private static BlastEscape.Blast blast(double x, double radius, int ticks) {
         Vec3 center = new Vec3(x, 0, 0);
         return new BlastEscape.Blast(UUID.randomUUID(), "test", center, center, center, radius, ticks);

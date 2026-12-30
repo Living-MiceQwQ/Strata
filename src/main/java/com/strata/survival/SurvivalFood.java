@@ -86,6 +86,11 @@ public final class SurvivalFood {
         return true;
     }
 
+    public static boolean worthCollecting(ItemStack stack) {
+        Kind k=kind(stack);
+        return k==Kind.ORDINARY || k==Kind.RESERVED;
+    }
+
     static double reservePoints(ItemStack stack) {
         if (kind(stack) != Kind.ORDINARY) {
             return 0;
@@ -95,6 +100,21 @@ public final class SurvivalFood {
     }
 
     static int select(List<ItemStack> inventory, int hunger, float saturation, boolean starving) {
+        return select(inventory, hunger, saturation, starving, false);
+    }
+
+    static int select(List<ItemStack> inventory, int hunger, float saturation, boolean starving, boolean emergency) {
+        if (emergency) {
+            int gapple = -1;
+            int egapple = -1;
+            for (int slot = 0; slot < inventory.size(); slot++) {
+                ItemStack stack = inventory.get(slot);
+                if (stack.is(Items.GOLDEN_APPLE) && gapple < 0) gapple = slot;
+                else if (stack.is(Items.ENCHANTED_GOLDEN_APPLE) && egapple < 0) egapple = slot;
+            }
+            if (gapple >= 0) return gapple;
+            if (egapple >= 0) return egapple;
+        }
         Map<Item, Integer> ordinaryTotals = new HashMap<>();
         List<FoodSlot> ordinary = new ArrayList<>();
         List<FoodSlot> fallback = new ArrayList<>();

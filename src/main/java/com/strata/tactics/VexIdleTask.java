@@ -22,7 +22,8 @@ public final class VexIdleTask implements Task {
 
     @Override
     public boolean canRun(NumenPlayer body) {
-        return body.level().getGameTime() >= resumeAt;
+        if (com.strata.agent.ProgramControl.of(body).blocked()) return false;
+        return body.isAlive() && body.level().getGameTime() >= resumeAt;
     }
 
     @Override

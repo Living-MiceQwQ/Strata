@@ -12,13 +12,21 @@ import java.util.regex.Pattern;
 
 /** The public help for crafting and digging, with the existing native functions still callable. */
 public final class WorkLuaEntries {
-    private static final Map<String, String> HELP_NAMES = Map.of(
-            "numen.inv.craft", "numen.inv.make",
-            "numen.work.dig", "strata.work.dig",
-            "numen.work.mine", "strata.work.dig",
-            "strata." + CraftingStationApi.GROUP, "numen.inv.make",
-            "strata." + CraftingStationApi.GROUP + ".sites", "numen.inv.make",
-            CraftingStationApi.OPEN, "numen.inv.make");
+    private static final Map<String, String> HELP_NAMES = Map.ofEntries(
+            Map.entry("strata.travel_state", "numen.move.cross"),
+            Map.entry(com.strata.agent.PassiveWaits.PORTAL, "numen.move.cross"),
+            Map.entry("numen.inv.craft", "numen.inv.make"),
+            Map.entry("numen.work.dig", "strata.work.dig"),
+            Map.entry("numen.work.mine", "strata.work.dig"),
+            Map.entry("strata." + CraftingStationApi.GROUP, "numen.inv.make"),
+            Map.entry("strata." + CraftingStationApi.GROUP + ".sites", "numen.inv.make"),
+            Map.entry("strata.craft_state.capacity", "numen.inv.requirements"),
+            Map.entry("strata.craft_state.spare", "numen.inv.requirements"),
+            Map.entry("strata.craft_state.check", "numen.inv.smelt"),
+            Map.entry("strata.craft_state.fuel", "numen.inv.smelt"),
+            Map.entry("numen.recipes_source.read", "numen.inv.make"),
+            Map.entry(CraftingStationApi.OPEN, "numen.inv.make"),
+            Map.entry("strata.craft_state.destination","numen.inv.trade"));
     private static final Pattern OLD_NAMES = Pattern.compile(
             "(?<![\\w.])(?:numen\\.inv\\.craft|numen\\.work\\.(?:dig|mine))(?!\\w|\\.\\w)");
 
@@ -30,11 +38,11 @@ public final class WorkLuaEntries {
     }
 
     public static String helpName(String name) {
-        return HELP_NAMES.getOrDefault(name, name);
+        return name==null ? null : HELP_NAMES.getOrDefault(name, name);
     }
 
     public static List<ApiFunction> documentedFunctions(List<ApiFunction> functions) {
-        return functions.stream().filter(fn -> !HELP_NAMES.containsKey(fn.fullName())).toList();
+        return functions.stream().filter(fn -> fn.fullName().equals(helpName(fn.fullName()))).toList();
     }
 
     public static ApiRegistry.Group documentedGroup(ApiRegistry.Group group) {
@@ -48,7 +56,7 @@ public final class WorkLuaEntries {
 
     public static <T> Map<String, T> documentedLibrary(Map<String, T> functions) {
         var visible = new LinkedHashMap<>(functions);
-        HELP_NAMES.keySet().forEach(visible::remove);
+        visible.keySet().removeIf(name -> !name.equals(helpName(name)));
         return visible;
     }
 

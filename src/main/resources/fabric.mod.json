@@ -15,6 +15,7 @@
   "license": "MIT",
   "environment": "*",
   "entrypoints": {
+    "client": ["com.strata.client.StrataClient"],
     "main": [
       "com.strata.StrataMod"
     ]

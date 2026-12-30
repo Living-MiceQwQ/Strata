@@ -15,6 +15,15 @@ import java.util.List;
 
 @Mixin(value = NumenEvents.class, remap = false)
 abstract class NumenEventScopeMixin {
+    @org.spongepowered.asm.mixin.injection.ModifyArg(method = "taskFinished", index = 4,
+            at = @At(value = "INVOKE", target = "Lcom/dwinovo/numen/api/event/NumenEvents;emit(Lcom/dwinovo/numen/api/entity/NumenPlayer;Ljava/lang/String;Ljava/util/Map;Ljava/lang/String;ZLcom/google/gson/JsonObject;)V"))
+    private static boolean strata$expected(boolean urgent,
+            @com.llamalad7.mixinextras.sugar.Local(argsOnly = true) NumenPlayer body,
+            @com.llamalad7.mixinextras.sugar.Local(argsOnly = true, ordinal = 0) String id,
+            @com.llamalad7.mixinextras.sugar.Local(argsOnly = true, ordinal = 2) String status) {
+        return urgent && !("done".equals(status) && com.strata.api.PlanApi.of(body).expecting(id));
+    }
+
     @WrapOperation(method = "deliver", at = @At(value = "INVOKE",
             target = "Lcom/dwinovo/numen/api/brain/CompanionLoop;push(Ljava/util/List;)V"))
     private static void strata$context(CompanionLoop loop, List<EventQueue.Entry> events, Operation<Void> original,

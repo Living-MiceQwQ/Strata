@@ -3,10 +3,14 @@ package com.strata.tactics;
 import com.dwinovo.numen.api.combat.Aim;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.permission.Permission;
+import com.strata.agent.Abilities;
+import com.strata.agent.AgentAccess;
+import net.minecraft.core.BlockPos;
 import com.dwinovo.numen.permission.Verdict;
 import com.strata.body.BodyAction;
 import com.strata.body.BodyPort;
 import com.strata.body.MoveIntent;
+import com.strata.mixin.VexActionAccess;
 import com.strata.mixin.VexActionPackAccess;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -65,12 +69,19 @@ public final class VexBodyControl extends BotPlayerActionPack {
         return target;
     }
 
+    boolean aimHeldShot(LivingEntity aim) {
+        if (!VexTargeting.admits(body, aim, true) || !allowAttackPermission(aim)) return false;
+        target = aim;
+        checkedShot = false;
+        return true;
+    }
+
     public Aim shotAim(ServerPlayer shooter, LivingEntity target) {
-        if (!controls(shooter) || this.target != target || !(target instanceof EnderDragon dragon)) {
+        if (!controls(shooter) || this.target != target) {
             return null;
         }
         if (!checkedShot) {
-            shotAim = RangedSupport.dragonShot(body, dragon);
+            shotAim = RangedSupport.assistedShot(body, target);
             checkedShot = true;
         }
         return shotAim;
@@ -117,12 +128,31 @@ public final class VexBodyControl extends BotPlayerActionPack {
         return false;
     }
 
+    public boolean protects(BlockPos pos, boolean breaking) {
+        return (!breaking || !PlayerCombat.unrestrictedBreak(body.getUUID())) && SpawnerPolicy.protectedAt(body, pos);
+    }
+
+    public boolean crystalCombat(LivingEntity opponent) {
+        return opponent instanceof ServerPlayer && target == opponent
+                && (AgentAccess.enabled(body) || !Abilities.limits(body.getUUID()).contains("break"))
+                && VexTargeting.admits(body, opponent, true) && allowAttackPermission(opponent);
+    }
+
+    // A tactical veto must not populate refusal, which would abort the entire attack or pause self-defense.
+    public boolean canDetonate(EndCrystal crystal) {
+        return CrystalBlast.canDetonate(body, crystal);
+    }
+
+    public boolean canPlaceCrystal(BlockPos base) {
+        return CrystalBlast.canPlaceCrystal(body, base);
+    }
+
     public boolean allowAttack(Entity entity) {
         if (entity instanceof EnderDragonPart part) {
             return part.parentMob == target && allowAttackPermission(target);
         }
-        return !(entity instanceof EndCrystal) && (!(entity instanceof LivingEntity) || entity == target)
-                && allowAttackPermission(entity);
+        if (entity instanceof EndCrystal crystal) return crystalCombat(target) && canDetonate(crystal);
+        return (!(entity instanceof LivingEntity) || entity == target) && allowAttackPermission(entity);
     }
 
     private boolean allowAttackPermission(Entity entity) {
@@ -150,7 +180,7 @@ public final class VexBodyControl extends BotPlayerActionPack {
             float forward = getForward();
             float strafe = getStrafing();
             port.move(refusal == null ? new MoveIntent(forward > 0.05f, forward < -0.05f,
-                    strafe > 0.05f, strafe < -0.05f, jump || ((VexActionPackAccess) (Object) this).strata$isJumping(),
+                    strafe > 0.05f, strafe < -0.05f, jump || ((VexActionPackAccess) (Object) this).strata$isHoldingJump(),
                     body.isShiftKeyDown(), body.isSprinting()) : MoveIntent.IDLE);
             return Math.abs(forward) > 0.05f || Math.abs(strafe) > 0.05f;
         } finally {
@@ -183,8 +213,12 @@ public final class VexBodyControl extends BotPlayerActionPack {
 
     @Override
     public BotPlayerActionPack start(ActionType type, Action action) {
-        if (type == ActionType.JUMP) {
+        if (TacticalSettings.combatMovementGuards() && type == ActionType.JUMP) {
             jump = true;
+            // Do not let onUpdate call jumpFromGround before the Numen movement check.
+            if (action != null && ((VexActionAccess) (Object) action).strata$repeats() == 1
+                    && body.onGround() && !body.isPassenger()
+                    && !body.isInWater() && !body.getAbilities().flying) return this;
         }
         return super.start(type, action);
     }

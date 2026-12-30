@@ -54,20 +54,29 @@ class PickupListTest {
     }
 
     @Test
-    void longRangeIsOnlyForMyNeededLootAndDiscardedStacksStaySeparate() {
+    void targetedDropsBypassNeedsAndIncidentalDropsRespectThem() {
         UUID bot = UUID.randomUUID();
         var own = PickupOrigin.earned(bot);
         var other = PickupOrigin.earned(UUID.randomUUID());
         var discarded = PickupOrigin.discarded(bot);
-        assertTrue(other.pursue(bot, 64, true, false));
-        assertFalse(other.pursue(bot, 64.01, true, false));
-        assertTrue(own.pursue(bot, 400, true, false));
-        assertFalse(own.pursue(bot, 400, false, false));
-        assertTrue(own.pursue(bot, 400, false, true));
-        assertFalse(discarded.pursue(bot, 1, true, true));
+        assertTrue(other.pursue(bot, 64, true));
+        assertFalse(other.pursue(bot, 64.01, true));
+        assertTrue(own.pursue(bot, 400, true));
+        assertFalse(own.pursue(bot, 400, false));
+        var direct = PickupOrigin.requested(bot);
+        assertTrue(direct.pursue(bot, 100000, false));
+        assertFalse(direct.pursue(UUID.randomUUID(), 1, false));
+        assertFalse(direct.canMerge(own));
+        assertFalse(discarded.pursue(bot, 1, true));
         assertFalse(discarded.canMerge(own));
         assertTrue(own.canMerge(PickupOrigin.earned(bot)));
-        assertTrue(discarded.pursue(UUID.randomUUID(), 1, true, false));
+        assertTrue(discarded.pursue(UUID.randomUUID(), 1, true));
+    }
+
+    @Test
+    void approvalBoundaryIsStrictlyOverFifteenSeconds() {
+        assertFalse(PickupDecisions.expensive(300));
+        assertTrue(PickupDecisions.expensive(300.1));
     }
 
     @Test

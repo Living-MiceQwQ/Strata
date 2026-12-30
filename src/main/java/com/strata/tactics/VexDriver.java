@@ -50,6 +50,7 @@ public final class VexDriver {
     }
 
     private BodyAction run(LivingEntity target, boolean orders, Runnable action) {
+        if (!body.isAlive()) return BodyAction.serverRefused("Companion is no longer alive");
         if (control == null) {
             control = new VexBodyControl(body, BodyPorts.of(body));
         }

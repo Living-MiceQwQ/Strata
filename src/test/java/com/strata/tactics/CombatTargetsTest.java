@@ -34,6 +34,16 @@ class CombatTargetsTest {
     }
 
     @Test
+    void shellHoldYieldsToRetargetingAndOpeningBeforeTimeout() {
+        assertEquals(ShellShot.Step.APPROACH, ShellShot.decide(0, true, false));
+        assertEquals(ShellShot.Step.APPROACH, ShellShot.decide(119, true, false));
+        assertEquals(ShellShot.Step.ALTERNATE, ShellShot.decide(120, true, false));
+        assertEquals(ShellShot.Step.OPEN, ShellShot.decide(120, false, false));
+        assertEquals(ShellShot.Step.SWITCH, ShellShot.decide(1, true, true));
+        assertEquals(ShellShot.Step.SWITCH, ShellShot.decide(120, false, true));
+    }
+
+    @Test
     void meleeChecksAnActualDragonPartEvenWhenItsCenterIsOutOfReach() {
         AABB wing = new AABB(2, 0, 0, 6, 2, 4);
         Vec3 eye = new Vec3(0, 1, 2);

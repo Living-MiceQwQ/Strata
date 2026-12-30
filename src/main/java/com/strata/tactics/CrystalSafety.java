@@ -1,7 +1,15 @@
 package com.strata.tactics;
 
 /** An End crystal has power six. Entity damage can extend to twice that radius. */
-final class CrystalSafety {
+public final class CrystalSafety {
+    public static boolean safeStrike(com.dwinovo.numen.api.entity.NumenPlayer body,
+                                     net.minecraft.world.entity.boss.enderdragon.EndCrystal target) {
+        return target.isAlive() && !target.isInvulnerable() && body.onGround()
+                && com.dwinovo.numen.api.entity.Reach.reaches(body.getEyePosition(), target.getBoundingBox(), body.entityInteractionRange())
+                && coveredForMelee(net.minecraft.world.level.ServerExplosion.getSeenPercent(target.position(), body),
+                        body.getHealth() + body.getAbsorptionAmount());
+    }
+
     static final double BLAST_RADIUS = 12;
 
     private CrystalSafety() {}

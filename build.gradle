@@ -67,13 +67,23 @@ dependencies {
 
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
     modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-    modImplementation("maven.modrinth:vexbot:${project.vexbot_release_id}") { transitive = false }
+    // Share the test launcher's official Fabric jar when available, including offline builds.
+    def vexJar = file(".artifacts/vexbot/vexbot-${project.vexbot_version}.jar")
+    if (vexJar.isFile()) {
+        def sha = java.security.MessageDigest.getInstance('SHA-256').digest(vexJar.bytes).encodeHex().toString()
+        if (sha != project.vexbot_sha256) throw new GradleException("Unexpected SHA-256 for ${vexJar}")
+        modImplementation files(vexJar)
+    } else {
+        modImplementation("maven.modrinth:vexbot:${project.vexbot_release_id}") { transitive = false }
+    }
 
     // The common jar uses official Mojang names. Strata's event adapters also use the
     // companion inbox classes omitted from the slim API jar. Numen supplies them at runtime.
     compileOnly "com.dwinovo.numen:numen-api-common-${project.minecraft_version}:${project.numen_version}"
     // Item pickup and attack positioning reuse the pinned Numen navigation internals.
     modCompileOnly("com.dwinovo.numen:numen-fabric-${project.minecraft_version}:${project.numen_version}") { transitive = false }
+    // The chat header and theme live in the client part of the pinned Fabric API.
+    modCompileOnly("com.dwinovo.numen:numen-api-fabric-${project.minecraft_version}:${project.numen_version}") { transitive = false }
 
     testImplementation platform('org.junit:junit-bom:5.11.4')
     testImplementation 'org.junit.jupiter:junit-jupiter'

@@ -13,6 +13,7 @@ import com.strata.mixin.VexHealingAccess;
 import com.strata.mixin.VexSwordPvpAccess;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.PrimedTnt;
@@ -60,9 +61,13 @@ public final class BlastAvoidanceChain implements Task, Reflex {
         if (threats.isEmpty()) {
             return false;
         }
+        Blast next = nextBlast(body.position());
+        if (!next.blockable()) {
+            return true;
+        }
         ShieldGuard shield = ShieldGuard.inHand(body);
         return mode == Mode.ESCAPE || shield == null
-                || nextBlast(body.position()).ticks() <= shield.delay() + BLOCK_ORDER_MARGIN;
+                || next.ticks() <= shield.delay() + BLOCK_ORDER_MARGIN;
     }
 
     @Override
@@ -72,7 +77,7 @@ public final class BlastAvoidanceChain implements Task, Reflex {
         threats.forEach(blast -> tracked.add(blast.id()));
 
         ShieldGuard shield = ShieldGuard.inHand(body);
-        if (shield != null && (mode == Mode.BLOCK || next.threatens(body.position()))
+        if (next.blockable() && shield != null && (mode == Mode.BLOCK || next.threatens(body.position()))
                 && next.ticks() <= shield.delay() + BLOCK_ORDER_MARGIN
                 && canBlockInTime(next.ticks(), shield.remaining(body)) && block(body, shield, next)) {
             recordMode(body, Mode.BLOCK, next);
@@ -104,6 +109,17 @@ public final class BlastAvoidanceChain implements Task, Reflex {
             double radius = ((TntBlastAccess) tnt).strata$explosionPower() * 2.0;
             Vec3 center = new Vec3(tnt.getX(), tnt.getY(0.0625), tnt.getZ());
             addIfThreatening(blasts, body, tnt, "tnt", center, radius, Math.max(1, tnt.getFuse()));
+        }
+        for (AreaEffectCloud cloud : level.getEntities(EntityType.AREA_EFFECT_CLOUD,
+                com.strata.navigation.ThreatField::isHarmfulCloud)) {
+            double r = cloud.getRadius() + 1.5;
+            double dx = body.getX() - cloud.getX();
+            double dz = body.getZ() - cloud.getZ();
+            if (dx * dx + dz * dz <= r * r && Math.abs(body.getY() - cloud.getY()) <= 2.5) {
+                blasts.add(new Blast(cloud.getUUID(), "hazard_cloud",
+                        cloud.position(), cloud.position(), cloud.position(),
+                        cloud.getRadius() + 1.8, 1, false));
+            }
         }
         return blasts;
     }

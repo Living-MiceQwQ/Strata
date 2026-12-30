@@ -19,4 +19,8 @@ node_modules/
 .build/
 tools/.proxy-cache/
 tools/__pycache__/
+/tools/build/
 libs/*.jar
+/docs/
+*.html
+/strata_playtest_feedback.md

@@ -5,7 +5,7 @@
 // commands from stdin to chat. Stdout lines are plain markers the Python driver greps.
 //
 // Requires mineflayer next to this script (installed into .server/tools; see
-// tools/verify_phase1.py, which sets NODE_PATH).
+// tools/survival_regression.py, which sets NODE_PATH).
 
 const mineflayer = require('mineflayer');
 const readline = require('readline');

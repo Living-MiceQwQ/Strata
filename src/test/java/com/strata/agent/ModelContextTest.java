@@ -13,6 +13,52 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ModelContextTest {
+    @Test void correctOnlyGeneratedHandAccounting() {
+        String note = "holding (already counted above)=main ";
+        String input = "<inventory>\nempty slots=8 of 36\n" + note + "bread, off shield</inventory><note>" + note + "</note>";
+        String result = ModelContext.runtime(input);
+        assertTrue(result.contains("main included, offhand separate"));
+        assertTrue(result.endsWith("<note>" + note + "</note>"));
+    }
+
+    @Test void repeatedErrorsKeepLatestAndLeaveReceiptsIntact() {
+        String failure = "{\"success\":false,\"message\":\"" + "no_path ".repeat(42) + "\"}";
+        var messages = new ArrayList<ConvoState.Msg>();
+        for (int i=0;i<35;i++) messages.add(new ConvoState.Msg.Tool("call"+i,failure));
+        var projected = ModelContext.project(messages);
+        assertEquals(failure, ((ConvoState.Msg.Tool)projected.getFirst()).content());
+        assertTrue(((ConvoState.Msg.Tool)projected.get(1)).content().contains("Occurrences from here: 34"));
+        assertEquals(failure,((ConvoState.Msg.Tool)projected.getLast()).content());
+        assertEquals(failure,((ConvoState.Msg.Tool)messages.getFirst()).content());
+    }
+
+    @Test void ownerRequestAndRecentEffectsProtectOlderEvidence() {
+        String read = "{\"success\":true,\"message\":\"ok stdout: " + "read".repeat(100) + "\"}";
+        String effect = read.replace("stdout:", "recent_effects stdout:");
+        var messages = new ArrayList<ConvoState.Msg>();
+        messages.add(new ConvoState.Msg.Tool("old",read));
+        messages.add(new ConvoState.Msg.User("<query>another task</query>"));
+        for (int i=0;i<39;i++) messages.add(new ConvoState.Msg.Tool("effect"+i,effect));
+        messages.add(new ConvoState.Msg.Tool("new",read));
+        assertEquals(messages, ModelContext.project(messages));
+    }
+
+    @Test void repeatedHelpPreservesNewestAndErrors() {
+        var receipt = new JsonObject();
+        receipt.addProperty("success", true);
+        receipt.addProperty("message", "ok · 1 call · 0 s\nstdout:\n---@class " + "doc".repeat(200));
+        var help = receipt.toString();
+        var failed = help.replace("true", "false");
+        var projected = ModelContext.project(List.of(new ConvoState.Msg.Tool("1", help),
+                new ConvoState.Msg.Tool("2", failed), new ConvoState.Msg.Tool("3", failed),
+                new ConvoState.Msg.Tool("4", help)));
+        var old = (ConvoState.Msg.Tool)projected.getFirst();
+        assertEquals("1", old.toolCallId());
+        assertTrue(old.content().length() < 200);
+        assertEquals(failed, ((ConvoState.Msg.Tool)projected.get(1)).content());
+        assertEquals(help, ((ConvoState.Msg.Tool)projected.getLast()).content());
+    }
+
     @Test
     void reportsTheMatchingPausedTaskWithoutTheOxygenCountdown() {
         String runtime = "<runtime_state><current_task id=\"t7\" tool=\"numen.move.walk\" state=\"running\""

@@ -34,10 +34,10 @@ abstract class PickupDropsMixin implements PickupSources.Dig {
         if (!(entity instanceof ItemEntity item)) return;
         NumenPlayer killer = PickupSources.killer();
         if (killer != null) {
-            PickupSources.mark(item, PickupOrigin.earned(killer.getUUID()), null);
+            PickupSources.mark(item, PickupSources.targetKill() ? PickupOrigin.requested(killer.getUUID()) : PickupOrigin.earned(killer.getUUID()), null);
         } else if (BREAKING.peek() instanceof NumenPlayer body) {
             Drops dig = OPEN.get(body);
-            PickupSources.mark(item, PickupOrigin.earned(body.getUUID()),
+            PickupSources.mark(item, PickupSources.targetBreak(body) ? PickupOrigin.requested(body.getUUID()) : PickupOrigin.earned(body.getUUID()),
                     dig == null ? null : ((PickupSources.Dig) (Object) dig).strata$batch());
         }
     }

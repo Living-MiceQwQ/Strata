@@ -34,9 +34,31 @@ abstract class NumenEatTaskMixin extends AbstractCompanionTask<EatItemTaskRecord
     @Unique private ItemStack strata$meal = ItemStack.EMPTY;
     @Unique private int strata$mealCount;
     @Unique private boolean strata$consumed;
+    @Unique private boolean strata$drinking;
 
     private NumenEatTaskMixin(NumenPlayer player, EatItemTaskRecord record) {
         super(player, record);
+    }
+
+    @Inject(method = "refusal", at = @At("HEAD"), cancellable = true)
+    private static void strata$allowDrinkables(boolean hasHunger, int count, net.minecraft.world.item.Item item,
+                                               String label, CallbackInfoReturnable<Precondition.Failure> callback) {
+        if (count <= 0) {
+            callback.setReturnValue(new Precondition.Failure("No " + label + " in inventory.", FailureType.NO_MATERIAL));
+            return;
+        }
+        ItemStack sample = new ItemStack(item);
+        boolean isFood = sample.has(DataComponents.FOOD);
+        boolean isConsumable = sample.has(DataComponents.CONSUMABLE);
+        if (!isFood && !isConsumable) {
+            callback.setReturnValue(new Precondition.Failure(label + " cannot be eaten or drunk.", FailureType.UNKNOWN));
+            return;
+        }
+        if (isFood && !hasHunger) {
+            callback.setReturnValue(new Precondition.Failure("Hunger is disabled; cannot eat " + label + ".", FailureType.UNKNOWN));
+            return;
+        }
+        callback.setReturnValue(null);
     }
 
     @Inject(method = "preconditions", at = @At("RETURN"), cancellable = true)
@@ -66,7 +88,7 @@ abstract class NumenEatTaskMixin extends AbstractCompanionTask<EatItemTaskRecord
         } else if (strata$usingMeal()) {
             callback.setReturnValue(TaskState.RUNNING);
         } else if (!strata$meal.isEmpty()) {
-            callback.setReturnValue(strata$refused("Eating " + r.label + " was interrupted."));
+            callback.setReturnValue(strata$refused((strata$drinking ? "Drinking " : "Eating ") + r.label + " was interrupted."));
         } else if (player.isUsingItem()) {
             callback.setReturnValue(TaskState.RUNNING);
         } else {
@@ -81,15 +103,19 @@ abstract class NumenEatTaskMixin extends AbstractCompanionTask<EatItemTaskRecord
         }
         ItemStack held = player.getMainHandItem();
         var food = held.get(DataComponents.FOOD);
-        if (!held.is(r.item) || food == null) {
+        var consumable = held.get(DataComponents.CONSUMABLE);
+        if (!held.is(r.item) || (food == null && consumable == null)) {
             return strata$refused("Could not hold " + r.label + " in the main hand.");
         }
-        if (!SurvivalFood.safeToEat(player, held)) {
-            return strata$refused("Avoiding unsafe food: " + r.label + ".");
+        if (food != null) {
+            if (!SurvivalFood.safeToEat(player, held)) {
+                return strata$refused("Avoiding unsafe food: " + r.label + ".");
+            }
+            if (!player.canEat(food.canAlwaysEat())) {
+                return strata$refused("Already full. Kept the " + r.label + ".");
+            }
         }
-        if (!player.canEat(food.canAlwaysEat())) {
-            return strata$refused("Already full. Kept the " + r.label + ".");
-        }
+        strata$drinking = (food == null);
         strata$meal = held;
         strata$mealCount = held.getCount();
         beforeCount = PlayerInv.count(player.getInventory(), r.item);
@@ -97,19 +123,20 @@ abstract class NumenEatTaskMixin extends AbstractCompanionTask<EatItemTaskRecord
         if (strata$mealTaken()) {
             return strata$finishMeal();
         }
-        return strata$usingMeal() ? TaskState.RUNNING : strata$refused("Could not eat " + r.label + ".");
+        return strata$usingMeal() ? TaskState.RUNNING : strata$refused("Could not consume " + r.label + ".");
     }
 
     @Unique
     private boolean strata$mealTaken() {
-        return strata$mealCount > 0 && (strata$meal.getCount() < strata$mealCount
+        return strata$mealCount > 0 && (!strata$meal.is(r.item)
+                || strata$meal.getCount() < strata$mealCount
                 || PlayerInv.count(player.getInventory(), r.item) < beforeCount);
     }
 
     @Unique
     private TaskState strata$finishMeal() {
         float healed = player.getHealth() - beforeHp;
-        doneMessage = "ate " + r.label
+        doneMessage = (strata$drinking ? "drank " : "ate ") + r.label
                 + (healed > 0 ? " — HP " + fmt(player.getHealth()) + " (+" + fmt(healed) + ")" : "");
         return TaskState.SUCCESS;
     }

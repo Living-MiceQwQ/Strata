@@ -33,7 +33,6 @@ import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.level.ServerExplosion;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -53,6 +52,9 @@ final class CrystalAttack {
     private ItemStack drawing;
     private long impactAt;
     private BlockPos obstacle;
+    private int approaches;
+    private int lastWeapon = Integer.MIN_VALUE;
+    private final AttackProgress meleeProgress = new AttackProgress();
 
     CrystalAttack(NumenPlayer body, EndCrystal target) {
         this.body = body;
@@ -71,12 +73,10 @@ final class CrystalAttack {
         if (shot != null && drawing != body.getMainHandItem()) {
             stopDrawing();
         }
-        if (body.onGround() && Reach.reaches(body.getEyePosition(), target.getBoundingBox(), body.entityInteractionRange())
-                && CrystalSafety.coveredForMelee(ServerExplosion.getSeenPercent(target.position(), body),
-                body.getHealth() + body.getAbsorptionAmount())) {
-            stop();
+        if (CrystalSafety.safeStrike(body, target)) {
             body.look().at(target.getBoundingBox().getCenter());
             if (body.mouse().pick() instanceof EntityHitResult hit && hit.getEntity() == target) {
+                stop();
                 return body.mouse().attack() instanceof Mouse.Blow.Refused
                         ? BodyAction.denied("Could not strike the crystal.")
                         : BodyAction.progress("Striking the crystal from cover");
@@ -85,11 +85,19 @@ final class CrystalAttack {
 
         // A bow can go from drawn to loaded, so use the current shot's flight just before release.
         int slot = shot == null ? RangedSupport.available(body) : body.getInventory().getSelectedSlot();
+        if (lastWeapon != slot) {
+            lastWeapon = slot;
+            com.strata.StrataMod.LOG.info("[strata-crystal] body={} target={} weapon={} usableShot={} arrows={} distance={}",
+                    body.getUUID(),target.getUUID(),slot < 0 ? "-" : body.getInventory().getItem(slot).getItem(),
+                    slot >= 0,body.getInventory().getNonEquipmentItems().stream()
+                        .filter(s -> s.is(net.minecraft.tags.ItemTags.ARROWS)).mapToInt(ItemStack::getCount).sum(),
+                    body.distanceTo(target));
+        }
         double range = 0;
         if (slot >= 0) {
             var stack = body.getInventory().getItem(slot);
             var weapon = RangedWeapons.of(stack).orElseThrow();
-            range = weapon.handling(body, stack).maxRange();
+            range = RangedSupport.effectiveRange(body, stack);
             if (body.onGround() && body.distanceTo(target) > CrystalSafety.BLAST_RADIUS) {
                 var flight = shot != null && shot.aboutToRelease() ? shot.flight() : weapon.flight(body, stack);
                 Aim aim = Ballistics.findShot(body.level(), body, target, flight, range);
@@ -107,7 +115,18 @@ final class CrystalAttack {
         if (obstacle != null) {
             return clearObstruction();
         }
-        if (trip == null && tried.size() < 8) {
+        // Count actual attempts even when a failed approach ends on the same cell.
+        if (range == 0) {
+            meleeProgress.observe(body.distanceTo(target), 0, false, false);
+            if (meleeProgress.exhausted()) {
+                stop();
+                return BodyAction.missed("No progress toward covered melee. Check bow and ammunition.");
+            }
+        }
+        if (trip == null && approaches < 8 && !tried.contains(Feet.cell(body).asLong())) {
+            approaches++;
+            com.strata.StrataMod.LOG.info("[strata-crystal] target={} attempt={} range={} from={}",
+                    target.getUUID(),approaches,range,body.blockPosition());
             tried.add(Feet.cell(body).asLong());
             var goal = new Stand(target.position(), target.getBoundingBox(), Snapshots.stats(body),
                     range, body.entityInteractionRange(), LongSet.of(tried.toLongArray()));
@@ -198,7 +217,15 @@ final class CrystalAttack {
         };
     }
 
+    private int groundAttempts;
+
     private Trip route(Goal goal, BlockPos toward) {
+        // When carrying a ranged weapon, prefer walkable ground sightlines before editing/pillaring.
+        boolean ranged = lastWeapon >= 0 && groundAttempts < 3;
+        if (ranged) {
+            groundAttempts++;
+            return Trip.to(body, goal, Walking.spec(body.level()).edit().changes(false).build(), toward);
+        }
         return Trip.to(body, goal, Walking.spec(body.level()).edit().consent(false).build(), toward);
     }
 
@@ -206,6 +233,8 @@ final class CrystalAttack {
         stop();
         obstacle = null;
         tried.clear();
+        approaches = 0;
+        groundAttempts = 0;
     }
 
     void stop() {

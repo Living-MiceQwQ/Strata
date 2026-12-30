@@ -4,7 +4,6 @@ package com.strata.tactics;
 public final class TacticalSettings {
 
     private static final String ENABLED_PROPERTY = "strata.vex.tactics.enabled";
-    private static final String PVP_PROPERTY = "strata.vex.pvp.enabled";
     private static final String SHIELD_PROPERTY = "strata.vex.shield.enabled";
     private static final String HEALING_PROPERTY = "strata.vex.healing.enabled";
     private static final String RANGED_PROPERTY = "strata.vex.ranged.enabled";
@@ -16,9 +15,8 @@ public final class TacticalSettings {
         return Boolean.parseBoolean(System.getProperty(ENABLED_PROPERTY, "true"));
     }
 
-    /** Automatic PvP reactions and active PvP orders require this separate switch. */
-    public static boolean pvpEnabled() {
-        return enabled() && Boolean.parseBoolean(System.getProperty(PVP_PROPERTY, "false"));
+    public static boolean combatMovementGuards() {
+        return Boolean.getBoolean("strata.vex.combatMovementGuards");
     }
 
     public static boolean shieldEnabled() {
@@ -27,6 +25,10 @@ public final class TacticalSettings {
 
     public static boolean healingEnabled() {
         return enabled() && Boolean.parseBoolean(System.getProperty(HEALING_PROPERTY, "true"));
+    }
+
+    public static boolean maySpendTacticalPearl(int inventoryCount) {
+        return inventoryCount >= 16;
     }
 
     public static boolean rangedEnabled() {

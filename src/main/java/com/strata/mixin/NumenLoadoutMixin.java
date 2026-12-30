@@ -20,7 +20,7 @@ abstract class NumenLoadoutMixin {
     @Inject(method = "forTarget", at = @At("RETURN"), cancellable = true)
     private static void strata$meleeAgainstImmuneTargets(NumenPlayer body, Entity target,
                                                       CallbackInfoReturnable<Loadout> callback) {
-        if (CombatTargets.of(target) == CombatTargets.MELEE && callback.getReturnValue().hasRanged()) {
+        if (CombatTargets.of(target) != CombatTargets.NORMAL && callback.getReturnValue().hasRanged()) {
             callback.setReturnValue(strata$newLoadout(callback.getReturnValue().melee(), null));
         }
     }

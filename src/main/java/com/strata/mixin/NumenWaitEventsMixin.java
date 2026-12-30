@@ -13,6 +13,6 @@ abstract class NumenWaitEventsMixin {
     @ModifyExpressionValue(method = "taskFinished", at = @At(value = "INVOKE", target = "Ljava/lang/String;equals(Ljava/lang/Object;)Z"))
     private static boolean strata$queueWaitResult(boolean stopped, NumenPlayer body, String id, String tool,
                                                   String status, TaskResult result, ApiFunction function) {
-        return stopped || "numen.time.wait".equals(tool);
+        return stopped || "numen.time.wait".equals(tool) || com.strata.agent.PassiveWaits.PORTAL.equals(tool);
     }
 }

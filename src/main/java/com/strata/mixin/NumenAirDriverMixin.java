@@ -22,6 +22,23 @@ import java.util.List;
 abstract class NumenAirDriverMixin {
     @Shadow public abstract List<Route.Leg> remaining();
     @Shadow private void hold() {}
+    @Shadow @org.spongepowered.asm.mixin.Final private com.dwinovo.numen.pathing.drive.Trip trip;
+
+    // After collecting the asynchronous search and before the first input, including replans.
+    @Inject(method = "drive", at = @At("HEAD"), cancellable = true)
+    private void strata$pricePickup(CallbackInfo ci) {
+        if (trip.goal() instanceof com.strata.pickup.PickupGoal goal
+                && !trip.stalled() && com.strata.navigation.RouteReview.holdPickup(goal, trip)) {
+            hold();
+            ci.cancel();
+        }
+    }
+
+    @Inject(method="fail",at=@At("HEAD"))
+    private void strata$failedEdge(com.dwinovo.numen.pathing.drive.Journal.Replan why, Maneuver move,
+            com.dwinovo.numen.pathing.drive.Blockage blockage,CallbackInfo ci) {
+        if (move!=null && blockage!=null) com.strata.navigation.JourneyGuard.failed(move,blockage);
+    }
 
     @WrapOperation(method = "drive", at = @At(value = "INVOKE", ordinal = 1,
             target = "Lcom/dwinovo/numen/pathing/plan/Maneuver;submerged()Z"))

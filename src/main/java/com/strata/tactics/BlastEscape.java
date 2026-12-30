@@ -13,7 +13,12 @@ final class BlastEscape {
 
     private BlastEscape() {}
 
-    record Blast(UUID id, String type, Vec3 center, Vec3 nextCenter, Vec3 detonationCenter, double radius, int ticks) {
+    record Blast(UUID id, String type, Vec3 center, Vec3 nextCenter, Vec3 detonationCenter, double radius, int ticks,
+                 boolean blockable) {
+        Blast(UUID id, String type, Vec3 center, Vec3 nextCenter, Vec3 detonationCenter, double radius, int ticks) {
+            this(id, type, center, nextCenter, detonationCenter, radius, ticks, true);
+        }
+
         boolean threatens(Vec3 position) {
             double radiusSquared = radius * radius;
             return center.distanceToSqr(position) <= radiusSquared

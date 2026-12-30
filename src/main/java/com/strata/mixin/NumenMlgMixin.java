@@ -17,6 +17,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class NumenMlgMixin {
     @Shadow private static boolean carries(NumenPlayer body, Item item) { throw new AssertionError(); }
     @Shadow private static Item softBlock(NumenPlayer body) { throw new AssertionError(); }
+    @Shadow private net.minecraft.core.BlockPos placed;
+    @Shadow private int reclaimTicks;
 
     @Inject(method = "falling", at = @At("HEAD"), cancellable = true)
     private static void strata$forecastFall(NumenPlayer body, CallbackInfoReturnable<Boolean> callback) {
@@ -31,8 +33,26 @@ abstract class NumenMlgMixin {
         }
     }
 
+    @Inject(method = "clutch", at = @At("RETURN"))
+    private void strata$trackWaterPlaced(NumenPlayer body, CallbackInfoReturnable<TaskState> callback) {
+        if (placed != null && reclaimTicks > 0) {
+            FallRescue.of(body).markWaterReclaiming(body);
+        }
+    }
+
+    @Inject(method = "tick", at = @At("RETURN"))
+    private void strata$trackWaterReclaim(NumenPlayer body, CallbackInfoReturnable<TaskState> callback) {
+        if (placed != null && reclaimTicks > 0) {
+            FallRescue.of(body).markWaterReclaiming(body);
+        }
+    }
+
     @Inject(method = "stop", at = @At("HEAD"))
     private void strata$endApproach(NumenPlayer body, Task.StopReason reason, CallbackInfo callback) {
-        FallRescue.of(body).clear();
+        FallRescue rescue = FallRescue.of(body);
+        rescue.clear();
+        if (placed == null) {
+            rescue.clearWaterReclaiming();
+        }
     }
 }

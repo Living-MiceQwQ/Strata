@@ -32,6 +32,8 @@ public final class GearReplacement {
     public static void tick(MinecraftServer server) {
         for (var player : server.getPlayerList().getPlayers()) {
             if (player instanceof NumenPlayer body) {
+                com.strata.api.Observation.of(body);
+                com.strata.pickup.PickupDecisions.of(body);
                 body.state(GearReplacement.class, GearReplacement::new).check(body);
             }
         }
@@ -60,6 +62,16 @@ public final class GearReplacement {
             checkedGlider = chest;
             replace(body, EquipmentSlot.CHEST, chest.getItem(), chest, firstCheck);
         }
+    }
+
+    public static boolean readyShield(NumenPlayer body) {
+        if (!body.getOffhandItem().isEmpty() || body.isUsingItem() || body.containerMenu != body.inventoryMenu
+                || body.getMainHandItem().is(net.minecraft.world.item.Items.SHIELD)
+                || body.gameMode.getGameModeForPlayer() != GameType.SURVIVAL) return false;
+        var shield = net.minecraft.world.item.Items.SHIELD;
+        if (body.getCooldowns().isOnCooldown(shield.getDefaultInstance())) return false;
+        replace(body, EquipmentSlot.OFFHAND, shield, ItemStack.EMPTY, false);
+        return body.getOffhandItem().is(shield);
     }
 
     private static void replace(NumenPlayer body, EquipmentSlot slot, Item broken, ItemStack spent,

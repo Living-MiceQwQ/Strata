@@ -36,24 +36,33 @@ abstract class NumenSwimStopMixin extends AbstractCompanionTask<MoveToTaskRecord
     @Unique private SwimStop strata$stop;
     @Unique private boolean strata$resting;
     @Unique private boolean strata$needsDoor;
+    @Unique private final com.strata.navigation.DiveWork.Plan strata$plan = new com.strata.navigation.DiveWork.Plan();
+    @Unique private boolean strata$placing;
 
     NumenSwimStopMixin(NumenPlayer player, MoveToTaskRecord record) {
         super(player, record);
     }
 
-    @WrapOperation(method = "walk", at = @At(value = "INVOKE",
-            target = "Lcom/dwinovo/numen/nav/Trip;tick()Lcom/dwinovo/numen/nav/Trip$Status;"))
+    @WrapOperation(method = "walk",
+            at = @At(
+                    value = "INVOKE", target = "Lcom/dwinovo/numen/nav/Trip;tick()Lcom/dwinovo/numen/nav/Trip$Status;"))
     private Trip.Status strata$split(Trip trip, Operation<Trip.Status> original) {
         Trip.Status status = original.call(trip);
-        if (r.travel != Travel.WALK) return status;
-        if (strata$stop != null) strata$stop.approaching(player);
+        if (r.travel != Travel.WALK)
+            return status;
+        if (status == Trip.Status.ARRIVED && strata$plan.site != null) {
+            stopNav();
+            strata$placing = true;
+            return Trip.Status.RUNNING;
+        }
+        if (strata$stop != null)
+            strata$stop.approaching(player);
         if (status == Trip.Status.ARRIVED && strata$stop != null) {
             stopNav();
             strata$resting = true;
             return Trip.Status.RUNNING;
         }
-        if (status == Trip.Status.FAILED && strata$stop == null
-                && trip.outcome() instanceof Outcome.Breathless dive) {
+        if (status == Trip.Status.FAILED && strata$stop == null && trip.outcome() instanceof Outcome.Breathless dive) {
             var next = SwimStop.plan(player, dive, strata$visited);
             if (next != null) {
                 if (!DoorSupport.hasDoor(player)) {
@@ -70,15 +79,54 @@ abstract class NumenSwimStopMixin extends AbstractCompanionTask<MoveToTaskRecord
         return status;
     }
 
-    @WrapOperation(method = "walk", at = @At(value = "INVOKE",
-            target = "Lcom/dwinovo/numen/nav/Trip;failReason()Ljava/lang/String;"))
+    @WrapOperation(method = "walk",
+            at = @At(value = "INVOKE", target = "Lcom/dwinovo/numen/nav/Trip;failReason()Ljava/lang/String;"))
     private String strata$doorReason(Trip trip, Operation<String> original) {
         return strata$needsDoor ? "The verified swim needs 1 reusable door." : original.call(trip);
     }
 
     @Inject(method = "walk", at = @At("HEAD"), cancellable = true)
     private void strata$rest(CallbackInfoReturnable<TaskState> result) {
-        if (!strata$resting) return;
+        boolean work = switch (r.arrival.how()) {
+            case DIG, PLACE, USE -> true;
+            default -> false;
+        };
+        if (work && !strata$resting && strata$stop == null) {
+            if (strata$placing) {
+                var state = strata$plan.breathe(player);
+                if (state == DoorSupport.Result.FAILED) {
+                    fail("Could not establish air at the work site.", FailureType.NO_PATH);
+                    result.setReturnValue(TaskState.FAILED);
+                } else {
+                    if (state == DoorSupport.Result.DONE) {
+                        strata$placing = false;
+                        nav = Trip.to(player, destination.goal(), Walking.spec(player.level()), destination.toward());
+                    }
+                    result.setReturnValue(TaskState.RUNNING);
+                }
+                return;
+            }
+            if (strata$plan.site == null && nav != null) {
+                strata$plan.inspect(player, r.arrival, nav.remaining());
+                if (strata$plan.failure != null) {
+                    stopNav();
+                    fail(strata$plan.failure, FailureType.NO_PATH);
+                    result.setReturnValue(TaskState.FAILED);
+                    return;
+                }
+                if (strata$plan.waiting) {
+                    player.controls().releaseAll();
+                    result.setReturnValue(TaskState.RUNNING);
+                    return;
+                }
+                if (strata$plan.site != null) {
+                    stopNav();
+                    nav = Trip.to(player, Goals.at(strata$plan.site), Walking.spec(player.level()), strata$plan.site);
+                }
+            }
+        }
+        if (!strata$resting)
+            return;
         switch (strata$stop.tick(player)) {
             case FAILED -> {
                 fail("Could not make or recover the planned air pocket.", FailureType.NO_PATH);
@@ -95,7 +143,8 @@ abstract class NumenSwimStopMixin extends AbstractCompanionTask<MoveToTaskRecord
 
     @Inject(method = "cleanup", at = @At("HEAD"))
     private void strata$release(CallbackInfo callback) {
-        if (strata$resting) {
+        strata$plan.cancel();
+        if (strata$resting || strata$placing) {
             player.mouse().release();
             player.controls().releaseAll();
         }

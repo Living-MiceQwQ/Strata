@@ -41,13 +41,14 @@ abstract class ItemPickupReceiptMixin implements PickupReceipt {
         if (strata$origin.actor() != null) {
             output.store("strata:producer", UUIDUtil.CODEC, strata$origin.actor());
             output.putBoolean("strata:discard", strata$origin.discarded());
+            output.putBoolean("strata:requested", strata$origin.requested());
         }
     }
 
     @Inject(method = "readAdditionalSaveData", at = @At("TAIL"))
     private void strata$loadOrigin(ValueInput input, CallbackInfo ci) {
         UUID actor = input.read("strata:producer", UUIDUtil.CODEC).orElse(null);
-        if (actor != null) strata$origin = new PickupOrigin(actor, input.getBooleanOr("strata:discard", false));
+        if (actor != null) strata$origin = new PickupOrigin(actor, input.getBooleanOr("strata:discard", false), input.getBooleanOr("strata:requested", false));
     }
 
     @Inject(method = "tryToMerge", at = @At("HEAD"), cancellable = true)
@@ -59,7 +60,8 @@ abstract class ItemPickupReceiptMixin implements PickupReceipt {
 
     @Inject(method = "playerTouch", at = @At("HEAD"), cancellable = true, order = 900)
     private void strata$leaveDiscards(Player player, CallbackInfo ci) {
-        if (player instanceof NumenPlayer && strata$origin.selfDiscard(player.getUUID())) ci.cancel();
+        if (player instanceof NumenPlayer body && (!com.strata.agent.Abilities.pickup(body)
+                || strata$origin.selfDiscard(player.getUUID()))) ci.cancel();
     }
 
     @Inject(method = "playerTouch", at = @At(value = "INVOKE",
@@ -68,6 +70,7 @@ abstract class ItemPickupReceiptMixin implements PickupReceipt {
         // Vanilla has inserted items by this point. It discards the entity only if the entire stack went in.
         if (player instanceof NumenPlayer body && ((ItemEntity) (Object) this).isRemoved()) {
             strata$collector = body;
+            com.strata.pickup.PickupDecisions.received(body, ((ItemEntity)(Object)this).getUUID());
         }
     }
 
