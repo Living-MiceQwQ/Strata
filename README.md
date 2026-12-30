@@ -25,4 +25,4 @@ On Windows, run `gradlew.bat test build`. Built JARs are written to `build/libs/
 
 ## License
 
-Released under the [MIT License](LICENSE).
+Released under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (`LicenseRef-MITNC-1.0`).

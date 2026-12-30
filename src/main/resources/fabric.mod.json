@@ -12,7 +12,7 @@
     "sources": "https://github.com/Living-MiceQwQ/Strata",
     "issues": "https://github.com/Living-MiceQwQ/Strata/issues"
   },
-  "license": "MIT",
+  "license": "LicenseRef-MITNC-1.0",
   "environment": "*",
   "entrypoints": {
     "client": ["com.strata.client.StrataClient"],
