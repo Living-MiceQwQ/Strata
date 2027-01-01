@@ -3,7 +3,12 @@ package com.strata.navigation;
 import com.dwinovo.numen.api.entity.Controls;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.pathing.world.Kinematics;
-import com.dwinovo.numen.task.survival.SurvivalDecisions;
+import com.strata.survival.AirRescue;
+import com.strata.survival.AirRescue.Danger;
+import com.strata.survival.AirRescue.Impact;
+import com.strata.tactics.VexDriver;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
@@ -57,36 +62,98 @@ public final class FallRescue {
         return of(body).mlgWaterGraceUntil >= body.level().getGameTime();
     }
 
-    public boolean needsClutch(NumenPlayer body, boolean hasCushion) {
-        boolean grounded = body.onGround() || body.isInWater() || body.isSwimming() || body.onClimbable()
-                || body.isPassenger() || body.isFallFlying() || body.getAbilities().flying || body.isSpectator();
-        if (!SurvivalDecisions.mlgTriggered(grounded, body.getDeltaMovement().y, hasCushion)) {
-            clear();
+    private long combatAt=Long.MIN_VALUE, riskSince=Long.MIN_VALUE;
+    private boolean emergency, delegated;
+    private long scanWaterAt;
+    private Danger risk;
+
+    public void combat(NumenPlayer b) { combatAt=b.level().getGameTime(); }
+    public boolean overriding() { return emergency && intervening; }
+
+    public boolean needsClutch(NumenPlayer body, boolean bucket, boolean soft) {
+        long now=body.level().getGameTime();
+        if (now==evaluatedAt) return intervening;
+        evaluatedAt=now;
+        intervening=false;
+        delegated=false;
+        var rescue=AirRescue.of(body);
+        if (body.onGround() || body.isInWater() || body.isInLava() || body.isSwimming() || body.onClimbable()
+                || body.isPassenger() || body.getAbilities().flying || body.isSpectator() || !body.isAlive()
+                || body.reflexPaused("mlg")) {
+            risk=null;
             return false;
         }
-        long now = body.level().getGameTime();
-        if (now == evaluatedAt) {
-            return intervening;
+        boolean fighting=combatAt==now || emergency;
+        var control=FlightControl.of(body);
+        boolean landing=control.needsLanding(body) && !fighting;
+        var v=body.getDeltaMovement();
+        if (!rescue.active() && !body.isFallFlying() && v.y>-.12 && body.getY()>=body.level().getMinY()) {
+            risk=null;
+            return false;
         }
-        evaluatedAt = now;
-        Forecast forecast = new Forecast(body);
-        // Hold control while aligning. Releasing it as soon as the projected path first becomes safe
-        // would let the interrupted task steer away from the pool on the next tick.
-        alignment = approach == null ? null : forecast.toward(approach);
-        if (alignment != null) {
-            intervening = true;
-        } else if (forecast.coastingWater() != null) {
-            approach = null;
-            intervening = false;
-        } else {
-            alignment = forecast.reachableWater();
-            approach = alignment == null ? null : alignment.water();
-            intervening = true;
+        Forecast forecast=new Forecast(body);
+        var hit=forecast.impact();
+        if (hit.danger()!=risk) { risk=hit.danger(); riskSince=now; }
+        if (!rescue.active() && control.cruising(body) && risk!=Danger.VOID && risk!=Danger.WALL
+                && !(risk==Danger.LAVA && hit.ticks()<5)) return false;
+        if (!rescue.active() && AirRescue.pearlWillSave(body,hit)) return false;
+        if (!rescue.active() && fighting && !emergency) {
+            boolean lethal=lethal(body,hit);
+            if (!lethal) return false;
+            // Airborne is normal during Vex combos. Wait for evidence, but preserve the last usable ticks.
+            int deadline=risk==Danger.VOID ? 14 : 5;
+            boolean trying=VexDriver.recovering(body) || body.isFallFlying()
+                    || body.getMainHandItem().is(Items.WATER_BUCKET) && risk==Danger.FLOOR;
+            if (hit.ticks()>deadline || hit.ticks()>3 && now-riskSince < (trying ? 4 : 1)
+                    || risk==Danger.VOID && body.isFallFlying() && v.y>=-.12 && hit.ticks()>3) return false;
         }
+        if (!rescue.active() && !emergency && !landing) {
+            if (risk==Danger.WATER || risk==Danger.FLOOR && hit.damage()<=0) return false;
+            if (risk==Danger.LAVA && body.hasEffect(MobEffects.FIRE_RESISTANCE)) return false;
+            var trip=com.dwinovo.numen.nav.Trip.current(body);
+            if (trip!=null && trip.plannedFall() && risk==Danger.FLOOR && !lethal(body,hit)) return false;
+            if (body.isFallFlying() && risk!=Danger.VOID && risk!=Danger.LAVA && risk!=Danger.WALL
+                    && !(risk==Danger.FLOOR && hit.ticks()<7 && v.y<-.8)) return false;
+            if (risk==Danger.UNKNOWN && v.y>-.7) return false;
+        }
+        boolean water=bucket && !body.level().environmentAttributes().getValue(
+                net.minecraft.world.attribute.EnvironmentAttributes.WATER_EVAPORATES, BlockPos.containing(hit.feet()));
+        boolean cushion=risk==Danger.FLOOR && (soft || water);
+        alignment=null;
+        if (!rescue.active() && !body.isFallFlying()) {
+            alignment=approach==null ? null : forecast.toward(approach);
+            if (alignment==null && now>=scanWaterAt) {
+                alignment=forecast.reachableWater();
+                scanWaterAt=now+3;
+            }
+            approach=alignment==null ? null : alignment.water();
+            if (alignment!=null) {
+                emergency=fighting;
+                return intervening=true;
+            }
+        }
+        if (!rescue.active() && cushion && water && hit.ticks()>=2
+                && body.getDeltaMovement().horizontalDistance()<.35 && !body.isFallFlying()) {
+            emergency=fighting;
+            return intervening=true;
+        }
+        delegated=rescue.plan(body,hit,fighting,cushion);
+        intervening=delegated || cushion;
+        if (intervening && fighting) emergency=true;
         return intervening;
     }
 
+    private static boolean lethal(NumenPlayer b,Impact hit) {
+        if (hit.danger()==Danger.VOID) return true;
+        if (b.getMainHandItem().is(Items.TOTEM_OF_UNDYING) || b.getOffhandItem().is(Items.TOTEM_OF_UNDYING)) return false;
+        float hp=b.getHealth()+b.getAbsorptionAmount();
+        if (hit.danger()==Danger.LAVA)
+            return !b.fireImmune() && !b.hasEffect(MobEffects.FIRE_RESISTANCE) && hp<=hit.damage();
+        return (hit.danger()==Danger.FLOOR || hit.danger()==Danger.WALL) && hit.damage()>=hp;
+    }
+
     public boolean steer(NumenPlayer body) {
+        if (delegated) return AirRescue.of(body).execute(body);
         if (alignment == null) {
             if (steering) {
                 body.controls().stop();
@@ -104,10 +171,15 @@ public final class FallRescue {
         return true;
     }
 
-    public void clear() {
+    public void clear(NumenPlayer body) {
+        if (AirRescue.of(body).active() || delegated) FlightControl.of(body).finish(body);
+        AirRescue.of(body).reset();
+        emergency=delegated=false;
+        risk=null;
         evaluatedAt = Long.MIN_VALUE;
         alignment = null;
         approach = null;
+        scanWaterAt=0;
         intervening = false;
         steering = false;
     }
@@ -141,16 +213,51 @@ public final class FallRescue {
             this.acceleration = Kinematics.airAcceleration(false) * reduction;
         }
 
-        BlockPos coastingWater() {
-            Flight flight = start;
-            for (int tick = 0; tick < MAX_TICKS; tick++) {
-                Step step = advance(flight, tick == 0 ? heldInput() : Vec3.ZERO);
-                if (step.stopped()) {
-                    return step.water();
+        Impact impact() {
+            Flight flight=start;
+            for (int tick=1;tick<=MAX_TICKS;tick++) {
+                if (flight.feet().y<level.getMinY()) return new Impact(Danger.VOID,tick,flight.feet(),0);
+                Step step=advance(flight,tick==1 ? heldInput() : Vec3.ZERO);
+                if (step.next()==flight) break;
+                var feet=step.next().feet();
+                var swept=flight.box().expandTowards(feet.subtract(flight.feet())).deflate(.001);
+                for (var cell: BlockPos.betweenClosed(BlockPos.containing(swept.minX,swept.minY,swept.minZ),
+                        BlockPos.containing(swept.maxX,swept.maxY,swept.maxZ))) {
+                    if (fluid(cell).is(FluidTags.LAVA))
+                        return new Impact(Danger.LAVA,tick,feet,mitigate(4,body.damageSources().lava()));
                 }
-                flight = step.next();
+                if (body.isFallFlying()) {
+                    var predicted=glide(flight.velocity());
+                    double lost=predicted.horizontalDistance()-step.next().velocity().horizontalDistance();
+                    if (lost>.3) return new Impact(Danger.WALL,tick,feet,
+                            mitigate((float)(lost*10-3),body.damageSources().flyIntoWall()));
+                }
+                flight=step.next();
+                if (step.water()!=null) return new Impact(Danger.WATER,tick,feet,0);
+                if (step.stopped()) {
+                    var floor=level.getBlockState(BlockPos.containing(feet.add(0,-.01,0)));
+                    var boost=body.getEffect(MobEffects.JUMP_BOOST);
+                    double fall=body.fallDistance+Math.max(0,start.feet().y-feet.y)
+                            - body.getAttributeValue(Attributes.SAFE_FALL_DISTANCE)-(boost==null?0:1+boost.getAmplifier());
+                    double factor=body.getAttributeValue(Attributes.FALL_DAMAGE_MULTIPLIER);
+                    if (body.hasEffect(MobEffects.SLOW_FALLING) || floor.is(Blocks.SLIME_BLOCK) && !body.isShiftKeyDown()
+                            || floor.is(Blocks.POWDER_SNOW)) factor=0;
+                    if (floor.is(Blocks.HAY_BLOCK)) factor*=.2;
+                    if (floor.is(net.minecraft.tags.BlockTags.BEDS)) factor*=.5;
+                    return new Impact(Danger.FLOOR,tick,feet,mitigate((float)Math.ceil(Math.max(0,fall)*factor),body.damageSources().fall()));
+                }
             }
-            return null;
+            return new Impact(Danger.UNKNOWN,MAX_TICKS,flight.feet(),0);
+        }
+
+        private float mitigate(float damage, net.minecraft.world.damagesource.DamageSource source) {
+            if (!source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR))
+                damage=net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(body,damage,source,
+                        body.getArmorValue(),(float)body.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+            var buff=body.getEffect(MobEffects.RESISTANCE);
+            if (buff!=null) damage*=Math.max(0,1-.2F*(buff.getAmplifier()+1));
+            return net.minecraft.world.damagesource.CombatRules.getDamageAfterMagicAbsorb(damage,
+                    net.minecraft.world.item.enchantment.EnchantmentHelper.getDamageProtection(body.level(),body,source));
         }
 
         private Vec3 heldInput() {
@@ -234,9 +341,13 @@ public final class FallRescue {
             return null;
         }
 
+        private Vec3 glide(Vec3 velocity) {
+            return ((com.strata.mixin.GlidingAccess)(Object)body).strata$glideStep(velocity);
+        }
+
         private Step advance(Flight flight, Vec3 input) {
             AABB box = flight.box();
-            Vec3 motion = flight.velocity().add(input);
+            Vec3 motion = body.isFallFlying() ? glide(flight.velocity()) : flight.velocity().add(input);
             if (box.minY < level.getMinY() || !loaded(box.expandTowards(motion))) {
                 return new Step(flight, null, true);
             }
@@ -247,7 +358,11 @@ public final class FallRescue {
             BlockPos water = floor ? waterBeforeImpact(flight.feet(), delta) : waterIn(moved);
             double vx = Math.abs(delta.x - motion.x) <= EPSILON ? motion.x * AIR_DRAG : 0;
             double vz = Math.abs(delta.z - motion.z) <= EPSILON ? motion.z * AIR_DRAG : 0;
-            Flight next = new Flight(moved, new Vec3(vx, (motion.y - gravity) * VERTICAL_DRAG, vz));
+            var after = body.isFallFlying() ? new Vec3(
+                    Math.abs(delta.x-motion.x)<=EPSILON ? motion.x : 0, motion.y,
+                    Math.abs(delta.z-motion.z)<=EPSILON ? motion.z : 0)
+                    : new Vec3(vx, (motion.y - gravity) * VERTICAL_DRAG, vz);
+            Flight next = new Flight(moved,after);
             return new Step(next, water, floor || water != null);
         }
 

@@ -10,6 +10,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(value=Wardrobe.class,remap=false)
 abstract class NumenWardrobeMixin {
+    @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="wear", at=@At(value="INVOKE", remap=true,
+            target="Lcom/dwinovo/numen/api/entity/Stacks;pick(Lnet/minecraft/world/entity/player/Inventory;Lnet/minecraft/world/item/Item;)Ljava/util/Optional;"))
+    private static java.util.Optional<com.dwinovo.numen.api.entity.Stacks.Pick> strata$wearable(
+            java.util.Optional<com.dwinovo.numen.api.entity.Stacks.Pick> pick, NumenPlayer body, Item item, String slot) {
+        return com.strata.survival.GearDurability.equipPick(body, pick);
+    }
+
     @Inject(method="wear",at=@At("HEAD"),cancellable=true)
     private static void strata$alreadyWorn(NumenPlayer body, Item item, String requested, CallbackInfoReturnable<Wardrobe.Outcome> ci) {
         if (item==null || body.getInventory().getNonEquipmentItems().stream().anyMatch(s -> s.is(item))) return;

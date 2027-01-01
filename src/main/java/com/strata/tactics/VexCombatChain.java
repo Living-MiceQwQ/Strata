@@ -21,6 +21,8 @@ public final class VexCombatChain implements Task, Reflex {
     static final long LOS_GRACE_TICKS = 40;          // 2 seconds short-occlusion hysteresis
     static final long RELEASE_COOLDOWN_TICKS = 60;   // 3 seconds cooldown after disengagement
 
+    public boolean engaged() { return engaged != null; }
+
     private LivingEntity candidate;
     private LivingEntity engagedEntity;
     private long blockedUntil = Long.MIN_VALUE;
@@ -56,7 +58,7 @@ public final class VexCombatChain implements Task, Reflex {
                 candidate = engagedEntity;
                 return true;
             }
-            if (withinLosGrace(now, lastVisibleAt)) {
+            if (withinLosGrace(now, lastVisibleAt) || CombatEngagement.of(body).committed()) {
                 candidate = engagedEntity;
                 return true;
             }
@@ -104,7 +106,7 @@ public final class VexCombatChain implements Task, Reflex {
         int hit = target.getLastHurtByMob()==body ? target.getLastHurtByMobTimestamp() : -1;
         int idle = progress.observe(Math.sqrt(target.getBoundingBox().distanceToSqr(body.getEyePosition())),
                 hit,false,false);
-        if (idle >= 50 && target instanceof net.minecraft.world.entity.Mob mob
+        if (idle >= 50 && !CombatEngagement.of(body).committed() && target instanceof net.minecraft.world.entity.Mob mob
                 && !AutomaticThreats.hasRangedAttack(mob) && StrikePoint.melee(body,target)==null
                 && body.hurtTime == 0 && !com.strata.navigation.ReturnRisk.of(body).recent(body,engaged)) {
             stalled = engaged;
@@ -117,23 +119,7 @@ public final class VexCombatChain implements Task, Reflex {
             lastVisibleAt = Long.MIN_VALUE;
             return TaskState.RUNNING;
         }
-        // Hold position during brief LOS occlusion instead of ping-ponging or tunneling.
-        if (!StrikePoint.visible(body, target)) {
-            if (withinLosGrace(now, lastVisibleAt)) {
-                body.controls().stop();
-                body.look().at(target.getBoundingBox().getCenter());
-                return TaskState.RUNNING;
-            }
-            cooledTarget = target.getUUID();
-            releaseCooldownUntil = now + RELEASE_COOLDOWN_TICKS;
-            CombatEngagement.of(body).end(target.getUUID());
-            engaged = null;
-            engagedEntity = null;
-            lastVisibleAt = Long.MIN_VALUE;
-            body.controls().stop();
-            return TaskState.RUNNING;
-        }
-        lastVisibleAt = now;
+        if (StrikePoint.visible(body, target)) lastVisibleAt = now;
         BodyAction result = CombatEngagement.of(body).tick(target);
         if (result.refused()) {
             blockedUntil = now + CIRCUIT_BREAK_TICKS;
@@ -153,6 +139,7 @@ public final class VexCombatChain implements Task, Reflex {
     public void stop(NumenPlayer body, StopReason why) {
         candidate = null;
         if (engaged != null) {
+            CombatEngagement.of(body).end(engaged);
             StrataMod.LOG.info("[strata-vex] combat released body reason={} companion={}", why, body.getScoreboardName());
             cooledTarget = engaged;
             releaseCooldownUntil = body.level().getGameTime() + RELEASE_COOLDOWN_TICKS;

@@ -28,7 +28,7 @@ abstract class PlanDispatchMixin {
                         "Check IDs and options. Use numen.scan.blocks({'stone','chest'},{radius=16})",null);
             }
         }
-        if (!"numen.move.walk".equals(call.function())) return original.call(call);
+        if (!"strata.move.travel".equals(call.function())) return original.call(call);
         boolean positional=call.args().size()==3;
         if (!positional && (call.options()==null || !call.options().containsKey("y_range"))) return original.call(call);
         var band=WalkLimits.read(positional ? call.args().get(2) : call.options());
@@ -88,10 +88,10 @@ abstract class PlanDispatchMixin {
                 return;
             }
             args.remove("_strata_source");
-            if (body.isSleeping() && function.equals("numen.move.walk")) {
+            if (body.isSleeping() && function.equals("strata.move.travel")) {
                     var reason = new JsonObject();
                 reason.addProperty("sleeping",true);
-                reply.accept(ApiReply.error(com.dwinovo.numen.script.ErrorKind.FAILED, "sleeping: cannot walk",
+                reply.accept(ApiReply.error(com.dwinovo.numen.script.ErrorKind.FAILED, "sleeping: cannot travel",
                         "Wait for woke, or use numen.use.wake() first", reason).toString());
                 return;
             }
@@ -232,7 +232,7 @@ abstract class PlanDispatchMixin {
                     "Self still occupies the requested cell (0/1 completed)", "Move clear before retrying",data).toString());
             return;
         }
-        if (function.equals("numen.move.walk") && args.has("_strata_band")) {
+        if (function.equals("strata.move.travel") && args.has("_strata_band")) {
             var nativeArgs=args.deepCopy();
             var band=nativeArgs.remove("_strata_band").getAsJsonObject();
             var range=new WalkLimits(band.get("min").getAsInt(),band.get("max").getAsInt());

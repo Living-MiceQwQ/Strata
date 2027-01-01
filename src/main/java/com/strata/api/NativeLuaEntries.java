@@ -18,6 +18,8 @@ import java.util.regex.Pattern;
 public final class NativeLuaEntries {
 
     private static final Map<String, String> REPLACEMENTS = Map.of(
+            "numen.move.walk", "strata.move.travel",
+            "numen.move.glide", "strata.move.travel",
             "numen.fight.attack", "strata.vex.attack",
             "numen.move.follow", "strata.vex.follow",
             "numen.move.away", "strata.vex.retreat");
@@ -54,7 +56,7 @@ public final class NativeLuaEntries {
             return null;
         }
         String summary = switch (group.name()) {
-            case "move" -> group.summary().replace(" `away` and `follow` go on foot.", "");
+            case "move" -> "Explore, cross portals or fly with creative permission. For survival trips use strata.move.travel.";
             case "gear" -> "Hold, wear or remove a specific item.";
             default -> group.summary();
         };
@@ -103,8 +105,8 @@ public final class NativeLuaEntries {
         return switch (name) {
             case "strata.vex.travel" -> """
                     local function resume(destination, distance)
-                      if distance and distance > 0 then return numen.move.walk(destination, distance) end
-                      return numen.move.walk(destination)
+                      if distance and distance > 0 then return strata.move.travel(destination, distance) end
+                      return strata.move.travel(destination)
                     end
                     resume""" + call;
             case "numen.move.follow" -> """
@@ -164,6 +166,7 @@ public final class NativeLuaEntries {
         if (source == null || name.equals("strata.survival") && !SurvivalPlans.enabled()) {
             return null;
         }
+        source = updateReferences(source);
         if (name.equals("numen.work")) {
             // Preserve the request key when collect groups individual walk failures.
             return source.replace("function M.collect(opts)", """
@@ -225,7 +228,7 @@ public final class NativeLuaEntries {
                         and block ~= "end_portal" and block ~= "nether_portal" then
                         raise("not_found", "No active dimension portal at that entrance")
                       end
-                      local ok, why = pcall(numen.move.walk, cell)
+                      local ok, why = pcall(strata.move.travel, cell)
                       if ok then strata.travel_state.changed(before.dimension) end
                       local now = numen.status.self()
                       if now.dimension ~= before.dimension then

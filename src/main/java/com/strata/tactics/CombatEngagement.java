@@ -34,16 +34,28 @@ public final class CombatEngagement {
         return driver.selectThreat();
     }
 
-    /** Vex handles weapons, movement and scaffolding. AttackRoute owns pursuit digging. */
+    NativeAction action() {
+        return ShellShot.of(body).pending() ? NativeAction.ITEM_USE : driver.action();
+    }
+
+    boolean committed() {
+        return action().committed();
+    }
+
+    public static void cancelCharge(NumenPlayer body) {
+        var item = body.getUseItem().getItem();
+        if (item instanceof net.minecraft.world.item.BowItem
+                || item instanceof net.minecraft.world.item.CrossbowItem
+                || item instanceof net.minecraft.world.item.TridentItem) body.stopUsingItem();
+    }
+
     public BodyAction tick(LivingEntity target) {
         if (ShellShot.of(body).pending()) {
             // Preserve the same ranged controller when self-defense changes the target.
             opponent = target;
             usedAt = body.level().getGameTime();
         } else select(target);
-        var result = driver.tick(target);
-        if (TacticalSettings.combatMovementGuards() && !result.refused()) Footing.protectBack(body,target);
-        return result;
+        return driver.tick(target);
     }
 
     private long nextBite;

@@ -17,6 +17,11 @@ abstract class VexPlayerPermissionMixin {
 
     @Inject(method = "attack", at = @At("HEAD"), cancellable = true)
     private void strata$checkAttack(Entity target, CallbackInfo callback) {
+        var actor = (ServerPlayer)(Object)this;
+        if (com.strata.survival.GearDurability.protectedItem(actor, actor.getMainHandItem())) {
+            callback.cancel();
+            return;
+        }
         if ((Object) this instanceof com.dwinovo.numen.api.entity.NumenPlayer body
                 && target instanceof ServerPlayer
                 && !com.dwinovo.numen.api.permission.Permission.judge(body, Action.attack(target)).allowed()) {

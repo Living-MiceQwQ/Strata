@@ -8,6 +8,19 @@ from replay_report import report, runs
 
 
 class ReplayTests(unittest.TestCase):
+    def test_delayed_contacts_are_attributed_to_the_original_target(self):
+        from replay_report import arrow_contacts
+        stats = arrow_contacts([
+            '[strata-arrow] body=a task=t1 target=husk id=x tick=1',
+            '[strata-arrow] body=b task=t1 target=other id=y tick=2',
+            '[strata-arrow] body=a task=t2 target=other id=z tick=3',
+            '[strata-arrow] id=y tick=7 first=BLOCK',
+            '[strata-arrow] id=x tick=8 first=husk',
+            '[strata-arrow] id=x tick=9 first=BLOCK',
+        ])
+        self.assertEqual({'target': 1, 'unknown': 1}, stats['a'])
+        self.assertEqual({'block': 1}, stats['b'])
+
     def test_partial_feed_recovers_complete_packets_by_uuid(self):
         from datetime import datetime
         import json, struct, uuid

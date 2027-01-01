@@ -62,6 +62,7 @@ final class StrataPlugin {
         numen.registerEventType("strata_watch", true);
         numen.api("subagent", "Delegate to your own Numen companions.", com.strata.api.SubagentApi.class);
         numen.registerEventType("strata_delegate", true);
+        numen.api("move", "Travel to a destination by ground, boat or elytra.", com.strata.api.TravelApi.class);
         numen.api("plan", "Plan during background work.", com.strata.api.PlanApi.class);
         numen.api("travel_state", "Portal confirmation.", com.strata.agent.PassiveWaits.class);
         numen.api(CraftingStationApi.GROUP, "Crafting station access.", CraftingStationApi.class);

@@ -21,10 +21,41 @@ abstract class VexIdleSelectionMixin {
     @Inject(method = "select", at = @At("HEAD"), cancellable = true)
     private static void strata$observer(List<Task> reflexes, Task sync, Task current, List<Task> idle,
                                         NumenPlayer body, CallbackInfoReturnable<Task> callback) {
+        if (body.isAlive() && !body.isCreative() && !body.isSpectator() && TacticalSettings.enabled()
+                && (!body.isUnderWater() || body.getAirSupply() > 40)
+                && (!body.isInLava() || body.fireImmune() || body.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE)
+                    || body.getHealth() + body.getAbsorptionAmount() > 8)) {
+            // Decide before canRun: some reflexes equip items while bidding.
+            var record = com.dwinovo.numen.api.task.CompanionTickDispatcher.currentTaskFor(body.getUUID());
+            if (current != null && record instanceof com.strata.tactics.VexOrderRecord order
+                    && (order.attacks() || com.strata.tactics.VexDriver.fightingOrder(body)) && current.canRun(body)) {
+                callback.setReturnValue(strata$rescue(body, reflexes, current));
+                return;
+            }
+            if (reflexes != null) for (Task task : reflexes) {
+                if (task instanceof com.strata.tactics.VexCombatChain defense
+                        && defense.engaged() && defense.canRun(body)) {
+                    callback.setReturnValue(strata$rescue(body, reflexes, defense));
+                    return;
+                }
+            }
+        }
         if (body.isCreative() || body.isSpectator()) {
             callback.setReturnValue(sync != null && sync.canRun(body) ? sync :
                     current != null && current.canRun(body) ? current : null);
         }
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private static Task strata$rescue(NumenPlayer body, List<Task> reflexes, Task combat) {
+        if (reflexes==null || body.onGround() || body.isInWater() || body.isInLava()) return combat;
+        var fall = com.strata.navigation.FallRescue.of(body);
+        fall.combat(body);
+        for (var task : reflexes) {
+            if (task instanceof com.dwinovo.numen.task.chain.MLGChain && task.canRun(body) && fall.overriding())
+                return task;
+        }
+        return combat;
     }
 
     @Inject(method = "select", at = @At("RETURN"), cancellable = true)

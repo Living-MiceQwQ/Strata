@@ -292,6 +292,27 @@ def tool_stats(history):
     return stats
 
 
+def arrow_contacts(lines):
+    """Join by projectile UUID, including delayed impacts after a task or target change."""
+    launches, contacts, totals = {}, {}, {}
+    for line in lines:
+        if '[strata-arrow]' not in line:
+            continue
+        data = dict(re.findall(r'(\w+)=([\w-]+)', line.split('[strata-arrow]', 1)[1]))
+        key = data.get('id')
+        if not key:
+            continue
+        if 'body' in data and 'target' in data:
+            launches[key] = data['body'], data['target']
+        elif 'first' in data:
+            contacts.setdefault(key, data['first'])
+    for key, (body, target) in launches.items():
+        hit = contacts.get(key)
+        kind = 'unknown' if hit is None else 'target' if hit == target else 'block' if hit == 'BLOCK' else 'other'
+        totals.setdefault(body, Counter())[kind] += 1
+    return totals
+
+
 def report(root, run):
     path, rows, ids = run
     start, end = rows[0][0], rows[-1][0]
@@ -446,6 +467,10 @@ def report(root, run):
         emit(f"模型 {models or '未知'} · 快照开关 {flags or '未知'}\n")
         for uid in sorted(ids | set(by_body)):
             emit(f"- {names.get(uid,'执行者未标明')} · {uid} · 死亡 {deaths[uid]} · 任务终态 {dict(by_body.get(uid,{}))}\n")
+        for uid, counts in arrow_contacts(line for _, _, line in rows).items():
+            emit(f"- {names.get(uid, uid)} · 显式攻击发射 {sum(counts.values())} 支箭"
+                 f" · 首碰指定目标 {counts['target']} · 方块 {counts['block']} · 其他实体 {counts['other']}"
+                 f" · 未观测到首碰 {counts['unknown']}（首碰不代表造成伤害）\n")
         if not receipts:
             emit("缺少本时段的工具回执，调用、交互超时和 Lua 时限统计未知。\n")
         else:

@@ -61,7 +61,7 @@ class ModelContextTest {
 
     @Test
     void reportsTheMatchingPausedTaskWithoutTheOxygenCountdown() {
-        String runtime = "<runtime_state><current_task id=\"t7\" tool=\"numen.move.walk\" state=\"running\""
+        String runtime = "<runtime_state><current_task id=\"t7\" tool=\"strata.move.travel\" state=\"running\""
                 + " standing=\"false\" elapsed_s=\"9\">walking. This background call is ACTIVE and will send a"
                 + " task_finished event when it ends.</current_task><location dimension=\"minecraft:overworld\"/>"
                 + "<body_task_pause id=\"t7\" by=\"breath\"/><water>In water, head under water; air left 4s.</water></runtime_state>";

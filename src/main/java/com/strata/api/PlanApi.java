@@ -21,7 +21,7 @@ public final class PlanApi {
         return body.state(PlanApi.class, PlanApi::new);
     }
 
-    @Fn("For a supported long body job, call strata.plan.start() immediately before the job. Creative edits use creative.await instead. The next job returns {task_id} on acceptance. End this script and plan one independent next job while it runs. Another start waits for the previous job to succeed. Use normal calls when results are needed.")
+    @Fn("For a supported long body job, call strata.plan.start() immediately before the job. For creative edits use strata.creative.await(id,30). The next job returns {task_id} on acceptance. End this script and plan one independent next job while it runs. Another start waits for the previous job to succeed. Use normal calls when results are needed.")
     public static Pending<Boolean> start(ServerCall call) {
         return of(call.her()).prepare(call);
     }

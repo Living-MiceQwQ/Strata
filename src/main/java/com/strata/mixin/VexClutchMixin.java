@@ -16,7 +16,8 @@ abstract class VexClutchMixin {
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void strata$useNumenClutch(CallbackInfoReturnable<Boolean> callback) {
-        if (bot instanceof NumenPlayer) {
+        var control = com.strata.tactics.VexBodyControl.active();
+        if (bot instanceof NumenPlayer && (control == null || !control.controls(bot) || !control.inCombat())) {
             callback.setReturnValue(false);
         }
     }

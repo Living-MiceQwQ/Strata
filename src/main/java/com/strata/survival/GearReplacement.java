@@ -19,13 +19,15 @@ import net.minecraft.world.level.GameType;
 import java.util.List;
 import java.util.Map;
 
-/** Fills just the slot vacated by a break, after Minecraft finishes the durability change. */
+/** Replace broken equipment or swap a spent glider or mendable item into its spare's slot. */
 public final class GearReplacement {
+    private static final List<EquipmentSlot> SLOTS = List.of(EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND,
+            EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET);
     private static final List<TagKey<Item>> TOOL_TYPES = List.of(ItemTags.PICKAXES, ItemTags.AXES,
             ItemTags.SWORDS, ItemTags.SHOVELS, ItemTags.HOES);
 
     private long seenBreaks;
-    private ItemStack checkedGlider = ItemStack.EMPTY;
+    private final Map<EquipmentSlot, ItemStack> checked = new java.util.EnumMap<>(EquipmentSlot.class);
 
     private GearReplacement() {}
 
@@ -43,7 +45,7 @@ public final class GearReplacement {
         long mark = body.brokenGearMark();
         if (!body.isAlive() || body.gameMode.getGameModeForPlayer() != GameType.SURVIVAL) {
             seenBreaks = mark;
-            checkedGlider = ItemStack.EMPTY;
+            checked.clear();
             return;
         }
         if (mark != seenBreaks) {
@@ -54,13 +56,17 @@ public final class GearReplacement {
             }
             seenBreaks = mark;
         }
-        ItemStack chest = body.getItemBySlot(EquipmentSlot.CHEST);
-        if (!chest.has(DataComponents.GLIDER) || !chest.nextDamageWillBreak()) {
-            checkedGlider = ItemStack.EMPTY;
-        } else if (!EnchantmentHelper.has(chest, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)) {
-            boolean firstCheck = chest != checkedGlider;
-            checkedGlider = chest;
-            replace(body, EquipmentSlot.CHEST, chest.getItem(), chest, firstCheck);
+        for (EquipmentSlot slot : SLOTS) {
+            ItemStack worn = body.getItemBySlot(slot);
+            boolean glider = slot == EquipmentSlot.CHEST && worn.has(DataComponents.GLIDER) && worn.nextDamageWillBreak();
+            if (!glider && !GearDurability.reserved(worn)) {
+                checked.remove(slot);
+                continue;
+            }
+            if (body.getUseItem() == worn) body.stopUsingItem();
+            if (slot.isArmor() && EnchantmentHelper.has(worn, EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)) continue;
+            boolean firstCheck = checked.put(slot, worn) != worn;
+            replace(body, slot, worn.getItem(), worn, firstCheck);
         }
     }
 
@@ -80,23 +86,33 @@ public final class GearReplacement {
         ItemStack original = broken.getDefaultInstance();
         var target = body.mouse().pressing();
         var block = target == null ? null : body.level().getBlockState(target);
-        int bestSlot = -1;
-        int durability = 0;
-        var carried = inventory.getNonEquipmentItems();
-        for (int index = 0; index < carried.size(); index++) {
-            ItemStack spare = carried.get(index);
-            int remaining = spare.getMaxDamage() - spare.getDamageValue();
-            if (remaining <= durability || !compatible(original, spare, slot) || (spare.getCount() > 1 && !spent.isEmpty())) {
-                continue;
-            }
-            if (slot == EquipmentSlot.MAINHAND && block != null && original.isCorrectToolForDrops(block)
-                    && !spare.isCorrectToolForDrops(block)) {
-                continue;
-            }
-            bestSlot = index;
-            durability = remaining;
-        }
+        int bestSlot = bestSpare(inventory.getNonEquipmentItems(), original, spent, slot, block);
         if (bestSlot < 0) {
+            if (GearDurability.reserved(spent)) {
+                int storage = storageSlot(inventory.getNonEquipmentItems(), inventory.getSelectedSlot(), slot);
+                if (storage < 0 && slot.isArmor()
+                        && (body.getOffhandItem().isEmpty() || body.getMainHandItem().isEmpty())) {
+                    int move = storageSlot(inventory.getNonEquipmentItems(), inventory.getSelectedSlot(),
+                            EquipmentSlot.OFFHAND);
+                    if (move >= 0) {
+                        EquipmentSlot hand = body.getOffhandItem().isEmpty()
+                                ? EquipmentSlot.OFFHAND : EquipmentSlot.MAINHAND;
+                        body.setItemSlot(hand, inventory.removeItemNoUpdate(move));
+                        storage = move;
+                    }
+                }
+                if (storage >= 0) {
+                    ItemStack swap = inventory.getItem(storage);
+                    inventory.setItem(storage, spent);
+                    body.setItemSlot(slot, swap);
+                    inventory.setChanged();
+                    body.containerMenu.broadcastChanges();
+                    checkedNotice(body, broken, slot, true);
+                } else if (reportFailure) {
+                    checkedNotice(body, broken, slot, false);
+                }
+                return;
+            }
             if (reportFailure) {
                 reportMissing(body, broken, slot);
             }
@@ -112,6 +128,53 @@ public final class GearReplacement {
         StrataMod.LOG.info("[strata-gear] {} replaced {} in {} with {}",
                 body.getScoreboardName(), BuiltInRegistries.ITEM.getKey(broken), slot.getName(),
                 BuiltInRegistries.ITEM.getKey(spare.getItem()));
+    }
+
+    static int storageSlot(List<ItemStack> items, int selected, EquipmentSlot slot) {
+        // Leave the held slot empty and prefer storage outside the hotbar.
+        for (int i = 9; i < items.size(); i++) if (items.get(i).isEmpty()) return i;
+        for (int i = 0; i < Math.min(9, items.size()); i++) {
+            if (i != selected && items.get(i).isEmpty()) return i;
+        }
+        if (slot.isArmor()) return -1;
+        // A full bag can still exchange a hand item with a harmless non-tool.
+        for (int i = items.size() - 1; i >= 0; i--) {
+            ItemStack stack = items.get(i);
+            if (i != selected && !stack.isDamageableItem() && !stack.has(DataComponents.EQUIPPABLE)
+                    && stack.getItem() instanceof net.minecraft.world.item.BlockItem) return i;
+        }
+        for (int i = items.size() - 1; i >= 0; i--) {
+            if (i != selected && !GearDurability.reserved(items.get(i)) && !items.get(i).isBroken()) return i;
+        }
+        return -1;
+    }
+
+    private static void checkedNotice(NumenPlayer body, Item item, EquipmentSlot slot, boolean stored) {
+        String name = BuiltInRegistries.ITEM.getKey(item).getPath().replace('_', ' ');
+        NumenEvents.emit(body, EventTypes.REFLEX, Map.of("reflex", "gear_replacement"),
+                "My " + name + " in " + slot.getName() + " has 1 durability left and needs Mending. "
+                        + (stored ? "Stowed for repair." : "No free storage. Free a slot for it."), false);
+    }
+
+    static int bestSpare(List<ItemStack> carried, ItemStack original, ItemStack spent, EquipmentSlot slot,
+                         net.minecraft.world.level.block.state.BlockState block) {
+        int bestSlot = -1;
+        int durability = 0;
+        for (int index = 0; index < carried.size(); index++) {
+            ItemStack spare = carried.get(index);
+            if (spare == spent || spare.isEmpty()) continue;
+            int remaining = GearDurability.usable(spare);
+            if (remaining <= durability || !compatible(original, spare, slot) || (spare.getCount() > 1 && !spent.isEmpty())) {
+                continue;
+            }
+            if (slot == EquipmentSlot.MAINHAND && block != null && original.isCorrectToolForDrops(block)
+                    && !spare.isCorrectToolForDrops(block)) {
+                continue;
+            }
+            bestSlot = index;
+            durability = remaining;
+        }
+        return bestSlot;
     }
 
     private static boolean compatible(ItemStack worn, ItemStack spare, EquipmentSlot slot) {

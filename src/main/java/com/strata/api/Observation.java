@@ -27,7 +27,7 @@ public final class Observation {
 
     public static boolean positional(String name) {
         return switch (name) {
-            case "numen.move.walk","numen.use.block","numen.build.place","numen.work.dig","numen.use.hit" -> true;
+            case "strata.move.travel","numen.use.block","numen.build.place","numen.work.dig","numen.use.hit" -> true;
             default -> false;
         };
     }

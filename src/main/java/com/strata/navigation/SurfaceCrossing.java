@@ -63,6 +63,14 @@ public final class SurfaceCrossing {
         return null;
     }
 
+    static double boatTicks(NumenPlayer body, BlockPos target) {
+        if (body.getInventory().getNonEquipmentItems().stream().noneMatch(s ->
+                s.is(ItemTags.BOATS) && !s.is(ItemTags.CHEST_BOATS))) return Double.POSITIVE_INFINITY;
+        var ch = channel(body.level(), body.blockPosition(), target);
+        if (ch == null) return Double.POSITIVE_INFINITY;
+        return 24 + Math.sqrt(ch.launch.distSqr(ch.shore))*2.6 + Math.sqrt(ch.shore.distSqr(target))*4;
+    }
+
     public static SurfaceCrossing begin(NumenPlayer body, MoveToTaskRecord record, BlockPos target) {
         if (body.isPassenger() || !body.onGround() || body.isInWater() || body.isOnFire() || body.hurtTime > 0
                 || body.isUsingItem() || body.containerMenu != body.inventoryMenu || body.isCreative()) return null;

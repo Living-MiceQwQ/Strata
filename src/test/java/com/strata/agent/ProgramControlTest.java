@@ -17,7 +17,7 @@ class ProgramControlTest {
         assertTrue(ReadOnlyLua.isAllowed("strata.observe.region"));
         assertTrue(ReadOnlyLua.isReadOnlyCallId("ro-1234#1"));
         assertFalse(ReadOnlyLua.isReadOnlyCallId("p-1234#1"));
-        assertFalse(ReadOnlyLua.isAllowed("numen.move.walk"));
+        assertFalse(ReadOnlyLua.isAllowed("strata.move.travel"));
         assertFalse(ReadOnlyLua.isAllowed("numen.build.place"));
         assertFalse(ReadOnlyLua.isAllowed("strata.vex.attack"));
         assertFalse(ReadOnlyLua.isAllowed("numen.mc.run"));

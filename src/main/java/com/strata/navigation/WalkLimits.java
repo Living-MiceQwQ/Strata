@@ -39,7 +39,7 @@ public record WalkLimits(int min,int max) {
         if (!(raw instanceof Map<?,?> opts) || opts.size()!=1 || !(opts.get("y_range") instanceof Map<?,?> y)
                 || y.size()!=2 || !(y.get("min") instanceof Number low) || !(y.get("max") instanceof Number high)
                 || low.doubleValue()!=low.intValue() || high.doubleValue()!=high.intValue() || low.intValue()>high.intValue())
-            throw new ApiError(ErrorKind.BAD_ARGUMENT,"Use numen.move.walk(pos,2,{y_range={min=60,max=80}})",null);
+            throw new ApiError(ErrorKind.BAD_ARGUMENT,"Use strata.move.travel(pos,2,{y_range={min=60,max=80}})",null);
         return new WalkLimits(low.intValue(),high.intValue());
     }
     public JsonObject encode() {
@@ -48,7 +48,7 @@ public record WalkLimits(int min,int max) {
         json.addProperty("max",max);
         return json;
     }
-    /** Auto-stage pure height walks (e.g. {@code numen.move.walk({y=-54})}) in ~22-block steps. */
+    /** Auto-stage pure height walks (e.g. {@code strata.move.travel({y=-54})}) in ~22-block steps. */
     public static Integer nextHeightStage(int currentY, int targetY, WalkLimits band) {
         int delta = targetY - currentY;
         if (Math.abs(delta) <= 24) return null;

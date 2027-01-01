@@ -80,7 +80,7 @@ abstract class NumenApiDocsMixin {
             case "numen.inv.smelt" -> "Use mode='load' to return immediately; check deposited, eta_ticks and status ('loaded'/'partial_load'). Collect output with numen.inv.fetch.";
             case "numen.gear.wear" -> "Check self.equipped first. Use only to change a slot deliberately.";
             case "numen.permission.allow", "numen.permission.remove" -> "Changing owner permission rules ALWAYS requires human owner confirmation (agents, including OP4/admin, cannot self-approve rule edits).";
-            case "numen.move.walk" -> "Same dimension. May deploy one carried plain boat on a clear crossing with a verified landing, leaving it there. Optional opts={y_range={min=60,max=80}} enforces an inclusive feet Y-band on foot (leaves band -> left_y_range). For a loaded portal use numen.move.cross(entrance, expected_dimension).";
+            case "strata.move.travel" -> "Survival travel chooses ground or elytra automatically. Flying requires twice the estimated wear and rockets plus 10 usable durability and 8 rockets in reserve. With a comparable ground route the flight must save at least 200 ticks and 15%. May deploy one carried plain boat on a clear crossing with a verified landing, leaving it there. Optional opts={y_range={min=60,max=80}} enforces an inclusive feet Y-band on foot (leaves band -> left_y_range). For a loaded portal use numen.move.cross(entrance, expected_dimension).";
             case "numen.inv.make" -> "Supports single item or batch list {{item,count},...} in ONE window, optional {pickup_table=true} to reclaim a temporary table, and auto-clears 1 ordinary block if cramped. Check batch_items/station first with numen.inv.requirements(item).";
             case "numen.inv.store", "numen.inv.fetch" -> "Pass a list {{item='a'},{item='b',count=2}} to move multiple items in ONE container window instead of looping.";
             case "numen.use.hit" -> "Single deliberate press. Use strata.vex.attack for sustained combat. Unsafe crystal hits are rejected.";
@@ -99,11 +99,11 @@ abstract class NumenApiDocsMixin {
             text = "Player targets require server PvP and team permission. Creative and spectator targets are immune. "
                     + "This agent's pvp_tier: no_players protects all players and companions, other_players protects owner and same-owner companions, "
                     + "any_player also allows owner targets and unrestricted block breaking. Automatic crystals require blast permissions.\n" + text;
-        if (name.equals("numen.move.walk") || name.equals("numen.move")) {
+        if (name.equals("strata.move.travel") || name.equals("strata.move")) {
             text = text
-                    .replace("function numen.move.walk(where, distance)", "function numen.move.walk(where, distance, opts)")
-                    .replace("---@return Walked\nfunction numen.move.walk(where, distance, opts)",
-                            "---@param opts? {y_range?: {min: integer, max: integer}} Optional inclusive feet Y-band on foot.\n---@return Walked\nfunction numen.move.walk(where, distance, opts)");
+                    .replace("function strata.move.travel(where, distance)", "function strata.move.travel(where, distance, opts)")
+                    .replace("---@return Walked\nfunction strata.move.travel(where, distance, opts)",
+                            "---@param opts? {y_range?: {min: integer, max: integer}} Optional inclusive feet Y-band on foot.\n---@return Walked\nfunction strata.move.travel(where, distance, opts)");
         }
         if (name.equals("numen.module.save") || name.equals("numen.module"))
             text = "Saves are world-local. Document parameters and world assumptions in the summary. Use saved code in the next program. See strata.library for session and explicit sharing.\n" + text;
@@ -126,13 +126,16 @@ abstract class NumenApiDocsMixin {
     @ModifyExpressionValue(method = "metadata", at = @At(value = "INVOKE",
             target = "Lcom/dwinovo/numen/api/sdk/ApiRegistry;functions()Ljava/util/List;"))
     private static List<ApiFunction> strata$unifiedWorkMetadata(List<ApiFunction> functions) {
-        return WorkLuaEntries.documentedFunctions(functions);
+        return WorkLuaEntries.documentedFunctions(functions).stream()
+                .filter(f -> !NativeLuaEntries.retired(f.fullName())).toList();
     }
 
     @Inject(method = {"index", "help", "stubs"}, at = @At("RETURN"), cancellable = true)
     private static void strata$updateExamples(CallbackInfoReturnable<String> callback) {
         if (callback.getReturnValue() == null) return;
         callback.setReturnValue(NativeLuaEntries.updateModelReferences(callback.getReturnValue())
+                .replace("To cross a long way on the elytra, `strata.move.travel` does the whole trip: it takes off, steers, fires the rockets and lands.",
+                        "Use strata.move.travel for trips. It chooses whether to fly and handles the landing.")
                 .replace("Only when you may fly (creative)", "Only when the server grants flight")
                 .replace("Stand where you are for a number of seconds, then go on.",
                         "Wait for a number of seconds before continuing this program.")

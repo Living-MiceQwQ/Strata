@@ -29,6 +29,7 @@ public final class SurvivalSupplies {
     private static final int CHECK_INTERVAL = 20;
     private static final double MIN_FOOD_RESERVE = 150;
     private static final double CLEAR_FOOD_RESERVE = 200;
+    private static final int MIN_ROCKETS = 32;
     private static final int LOW_FREE_SLOTS = 5;
     private static final int CLEAR_FREE_SLOTS = 8;
     private static final long REEMIT_COOLDOWN_TICKS = 1200L;
@@ -188,6 +189,14 @@ public final class SurvivalSupplies {
         if (!waterBucket) {
             shortages.put("water_bucket", "missing");
         }
+        if (carried.stream().anyMatch(stack -> stack.is(Items.ELYTRA))
+                || equipped.stream().anyMatch(stack -> stack.is(Items.ELYTRA))) {
+            int rockets = java.util.stream.Stream.concat(carried.stream(), equipped.stream())
+                    .filter(stack -> stack.is(Items.FIREWORK_ROCKET)).mapToInt(ItemStack::getCount).sum();
+            if (rockets < MIN_ROCKETS) {
+                shortages.put("firework_rockets", rockets == 0 ? "missing" : Integer.toString(rockets));
+            }
+        }
         for (Gear gear : Gear.values()) {
             long remaining = durability.getOrDefault(gear, 0L);
             if (remaining < gear.minimum) {
@@ -224,19 +233,23 @@ public final class SurvivalSupplies {
         StringBuilder result = new StringBuilder();
         if (!worn.isEmpty()) result.append("Low durability: ").append(String.join(", ", worn)).append(". ");
         if ("low".equals(shortages.get("food_reserve"))) result.append("Low food reserve. ");
+        String rockets = shortages.get("firework_rockets");
+        if (rockets != null && !"missing".equals(rockets)) {
+            result.append("Low firework rockets (").append(rockets).append("/").append(MIN_ROCKETS).append("). ");
+        }
         if (!missing.isEmpty()) result.append("Missing ").append(String.join(", ", missing)).append(". ");
         if (shortages.containsKey("free_slots")) {
             result.append("Free slots: ").append(shortages.get("free_slots")).append(". Organize your inventory when safe. ");
         }
-        if (!worn.isEmpty() || !missing.isEmpty() || shortages.containsKey("food_reserve")) {
+        if (!worn.isEmpty() || !missing.isEmpty() || shortages.containsKey("food_reserve") || rockets != null) {
             result.append("Restock or repair when safe.");
         }
         return result.toString().stripTrailing();
     }
 
     private static void addDurability(Map<Gear, Long> durability, Map<String, String> extras, ItemStack stack) {
-        long remaining = (long) Math.max(0, stack.getMaxDamage() - stack.getDamageValue()) * stack.getCount();
-        if (remaining == 0) {
+        long remaining = (long) GearDurability.usable(stack) * stack.getCount();
+        if (remaining == 0 && !GearDurability.reserved(stack)) {
             return;
         }
         for (Gear gear : Gear.values()) {

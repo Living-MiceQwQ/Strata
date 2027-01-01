@@ -38,13 +38,17 @@ abstract class VexHealingSettingsMixin {
 
     @ModifyExpressionValue(method = "tick", at = @At(value = "INVOKE", target = "Lvexbot/EffectiveSettings;retreat()Z"))
     private boolean strata$useNumenFlee(boolean enabled) {
+        var control = VexBodyControl.active();
+        if (control != null && control.controls(bot) && control.inCombat())
+            return Boolean.parseBoolean(System.getProperty("strata.vex.retreat.enabled", "true"));
         return enabled && !(bot instanceof NumenPlayer);
     }
 
     @WrapOperation(method = "tickAirHeal", at = @At(value = "INVOKE", remap = true,
             target = "Lvexbot/bot/ai/HealingController;fleeFrom(Lnet/minecraft/world/entity/LivingEntity;)V"))
     private void strata$waitForWindCharge(HealingController healing, LivingEntity target, Operation<Void> original) {
-        if (bot instanceof NumenPlayer) {
+        var control = VexBodyControl.active();
+        if (bot instanceof NumenPlayer && (control == null || !control.inCombat())) {
             BotCommands.stopMoving(server, botName);
         } else {
             original.call(healing, target);
@@ -55,7 +59,7 @@ abstract class VexHealingSettingsMixin {
     private void strata$healingEnabled(boolean inCombat, LivingEntity target, boolean crystalling,
                                        CallbackInfoReturnable<Boolean> callback) {
         VexBodyControl control = VexBodyControl.active();
-        if (control!=null && control.controls(bot) && bot instanceof NumenPlayer body && !body.isUsingItem()
+        if (control!=null && !control.inCombat() && control.controls(bot) && bot instanceof NumenPlayer body && !body.isUsingItem()
                 && com.strata.tactics.CombatEngagement.of(body).exposedToMelee(target)) {
             callback.setReturnValue(false);
             return;

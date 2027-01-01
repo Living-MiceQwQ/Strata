@@ -80,6 +80,8 @@ public final class BodySchedule {
     }
 
     public void finishTick(NumenPlayer body) {
+        com.strata.navigation.FlightControl.of(body).settle(body);
+        com.strata.survival.AirRescue.of(body).remember(body);
         if (combat) com.strata.tactics.SpawnerPolicy.of(body).observe(body);
         if (retreating && eating(body)) {
             retreatMeal = body.getUseItem();
@@ -100,6 +102,11 @@ public final class BodySchedule {
         }
         boolean fighting = combat || owner.equals("VexIdleTask") || owner.equals("ProjectileDefenseChain")
                 || owner.equals("SlotProxy") && job instanceof com.strata.tactics.VexOrderRecord;
+        if (owner.equals("VexCombatChain") || owner.equals("SlotProxy") &&
+                (com.strata.tactics.VexOrderTask.attacking(body) || com.strata.tactics.VexDriver.fightingOrder(body))) {
+            selecting = false;
+            return;
+        }
         if (fighting ? com.strata.tactics.TacticalSettings.combatMovementGuards()
                 : walking(body) || body.controls().held(com.dwinovo.numen.api.entity.Controls.Key.JUMP))
             com.strata.tactics.Footing.guard(body);

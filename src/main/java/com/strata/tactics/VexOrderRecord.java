@@ -9,6 +9,8 @@ public final class VexOrderRecord extends TaskRecord<VexOrderTask.Outcome> {
     private final VexOrder order;
     boolean blocked;
 
+    public boolean attacks() { return order instanceof VexOrder.Attack; }
+
     public void blockedUnderThreat() {
         if (order instanceof VexOrder.Attack && getState()==com.dwinovo.numen.api.task.TaskState.RUNNING) {
             blocked=true;

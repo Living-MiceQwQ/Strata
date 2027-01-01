@@ -1,6 +1,5 @@
 package com.strata.tactics;
 
-import com.dwinovo.numen.api.combat.Aim;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.dwinovo.numen.api.permission.Permission;
 import com.strata.agent.Abilities;
@@ -30,8 +29,13 @@ public final class VexBodyControl extends BotPlayerActionPack {
     private final NumenPlayer body;
     private final BodyPort port;
     private LivingEntity target;
-    private Aim shotAim;
-    private boolean checkedShot;
+    private long lastOrderFight = Long.MIN_VALUE;
+
+    public boolean inCombat() { return target != null && !handsOnly; }
+
+    boolean fightingOrder() {
+        return lastOrderFight >= body.level().getGameTime() - 1;
+    }
     private DragonContact contact;
     private boolean checkedContact;
     private boolean usesNativeOrders;
@@ -72,19 +76,7 @@ public final class VexBodyControl extends BotPlayerActionPack {
     boolean aimHeldShot(LivingEntity aim) {
         if (!VexTargeting.admits(body, aim, true) || !allowAttackPermission(aim)) return false;
         target = aim;
-        checkedShot = false;
         return true;
-    }
-
-    public Aim shotAim(ServerPlayer shooter, LivingEntity target) {
-        if (!controls(shooter) || this.target != target) {
-            return null;
-        }
-        if (!checkedShot) {
-            shotAim = RangedSupport.assistedShot(body, target);
-            checkedShot = true;
-        }
-        return shotAim;
     }
 
     public DragonContact dragonContact(ServerPlayer player) {
@@ -109,11 +101,16 @@ public final class VexBodyControl extends BotPlayerActionPack {
     public LivingEntity acceptNativeTarget(LivingEntity selected) {
         target = VexTargeting.admits(body, selected, true) && AutomaticThreats.canEngage(body, selected)
                 && allowAttackPermission(selected) ? selected : null;
+        if (target != null) lastOrderFight = body.level().getGameTime();
         return target;
     }
 
     BodyAction refusal() {
         return refusal;
+    }
+
+    public boolean allowTerrain(com.dwinovo.numen.api.permission.Action action) {
+        return inCombat() ? Permission.judge(body, action).allowed() : allow(action);
     }
 
     public boolean allow(com.dwinovo.numen.api.permission.Action action) {
@@ -126,6 +123,10 @@ public final class VexBodyControl extends BotPlayerActionPack {
                     ? BodyAction.needsConsent(verdict.reason()) : BodyAction.denied(verdict.reason());
         }
         return false;
+    }
+
+    public void placed(BlockPos pos) {
+        if (inCombat()) VexOrderTask.edited(body, pos, false);
     }
 
     public boolean protects(BlockPos pos, boolean breaking) {
@@ -185,8 +186,6 @@ public final class VexBodyControl extends BotPlayerActionPack {
             return Math.abs(forward) > 0.05f || Math.abs(strafe) > 0.05f;
         } finally {
             target = null;
-            shotAim = null;
-            checkedShot = false;
             contact = null;
             checkedContact = false;
             usesNativeOrders = false;
@@ -213,7 +212,7 @@ public final class VexBodyControl extends BotPlayerActionPack {
 
     @Override
     public BotPlayerActionPack start(ActionType type, Action action) {
-        if (TacticalSettings.combatMovementGuards() && type == ActionType.JUMP) {
+        if (!inCombat() && TacticalSettings.combatMovementGuards() && type == ActionType.JUMP) {
             jump = true;
             // Do not let onUpdate call jumpFromGround before the Numen movement check.
             if (action != null && ((VexActionAccess) (Object) action).strata$repeats() == 1
@@ -233,6 +232,7 @@ public final class VexBodyControl extends BotPlayerActionPack {
         target = null;
         refusal = null;
         try {
+            CombatEngagement.cancelCharge(body);
             cleanup.run();
         } finally {
             try {

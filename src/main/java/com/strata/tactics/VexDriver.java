@@ -142,6 +142,27 @@ public final class VexDriver {
         }
     }
 
+    public static boolean fightingOrder(NumenPlayer body) {
+        var driver = ownership(body).driver;
+        return driver != null && !driver.standby && driver.control != null && driver.control.fightingOrder();
+    }
+
+    /** A brief opportunity for an actual airborne technique. A busy flag alone cannot prove recovery. */
+    public static boolean recovering(NumenPlayer body) {
+        var driver = ownership(body).driver;
+        if (driver == null || driver.controller == null) return false;
+        var ai = driver.nativeActions();
+        return ai.strata$enderPearl().isThrowPending() || ai.strata$pearlCatch().isExecuting()
+                || ai.strata$windBurstElytra().isExecuting() || ai.strata$elytraMace().isExecuting()
+                || ai.strata$rocketlessElytra().isExecuting() || ai.strata$mace().isExecuting()
+                || ai.strata$spearMace().isExecuting() || ai.strata$tridentMace().isExecuting()
+                || ai.strata$riptideChase().isExecuting() || ai.strata$elytraSpear().isExecuting();
+    }
+
+    NativeAction action() {
+        return controller == null ? NativeAction.NONE : NativeAction.current(body, nativeActions());
+    }
+
     public static boolean isStandbyOwner(NumenPlayer body) {
         VexDriver driver = ownership(body).driver;
         return driver != null && driver.standby;

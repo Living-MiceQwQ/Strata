@@ -68,6 +68,7 @@ public final class VexOrderTask implements Task {
     private LivingEntity opponent;
     private EndCrystal crystal;
     private CrystalAttack crystalAttack;
+    private final PrecisionShot dragonShot = new PrecisionShot();
     private Breakout retreat;
     private RetreatRoute retreatRoute;
     private double bestRetreatDistance = Double.NEGATIVE_INFINITY;
@@ -152,11 +153,19 @@ public final class VexOrderTask implements Task {
         if (target instanceof EnderDragon) {
             // A standing job would detach the caller immediately. Keep this finite job alive
             // through flight, landing and take-off while it still owns a valid dragon target.
-            record.extendDeadlineTo(body.level().getGameTime() + 2_400);
+            long now = body.level().getGameTime();
+            record.extendDeadlineTo(now + 2_400);
+            if (CombatTargets.of(target) == CombatTargets.NORMAL && body.hurtTime == 0
+                    && body.distanceTo(target) > RangedTactics.MIN_BOW_RANGE) {
+                var engagement = CombatEngagement.of(body);
+                if (!dragonShot.busy(now) && !engagement.committed() && dragonShot.start(body,target))
+                    engagement.end(target.getUUID());
+                if (dragonShot.busy(now) && dragonShot.tick(body,target)) return TaskState.RUNNING;
+            } else dragonShot.cancel();
         }
         if (!(target instanceof EnderDragon) && com.strata.navigation.ReturnRisk.of(body).exposed(body))
             return fail(ErrorKind.NO_PATH, "dangerous_route: pursuit interrupted by continuing danger");
-        if (!(target instanceof EnderDragon) && approach.moving(body,target))
+        if (!(target instanceof EnderDragon) && approach.moving(body,target,record.getDeadlineGameTime() - body.level().getGameTime()))
             return approach.failure() == null ? TaskState.RUNNING : fail(ErrorKind.NO_PATH, approach.failure());
         int pearlStart = body.getInventory().countItem(net.minecraft.world.item.Items.ENDER_PEARL);
         BodyAction action = CombatEngagement.of(body).tick(target);
@@ -174,6 +183,8 @@ public final class VexOrderTask implements Task {
             return fail(permission.kind() == Verdict.Kind.ASK ? ErrorKind.NEEDS_CONSENT : ErrorKind.DENIED,
                     permission.reason());
         }
+        if (found != crystal && !CrystalBlast.canDetonate(body, found))
+            return fail(ErrorKind.DENIED, "Crystal explosion would affect protected blocks.");
         if (found != crystal) {
             if (crystalAttack != null) {
                 crystalAttack.stop();
@@ -378,11 +389,13 @@ public final class VexOrderTask implements Task {
     public void stop(NumenPlayer companion, StopReason why) {
         com.strata.StrataMod.LOG.info("[strata-order] body={} uuid={} tick={} task={} reason={} detail={}",
                 body.getScoreboardName(), body.getUUID(), body.level().getGameTime(), record.publicId(), why, message);
+        dragonShot.cancel();
+        if (active(body).task == this && record.order() instanceof VexOrder.Attack) CombatEngagement.cancelCharge(body);
         if (crystalAttack != null) {
             crystalAttack.stop();
         } else if (record.order() instanceof VexOrder.Attack attack) {
             approach.stop();
-            if (why != StopReason.PREEMPTED) {
+            if (active(body).task == this) {
                 CombatEngagement.of(body).end(attack.target());
             }
         } else {
@@ -417,7 +430,7 @@ public final class VexOrderTask implements Task {
             return error == null ? routed : TaskResult.fail(error, message, null, routed.value());
         }
         approach.stop();
-        if (message != null && (pearls > 0 || approach.mined > 0 || approach.placed > 0))
+        if (message != null && (message.startsWith("attack_stalled") || pearls > 0 || approach.mined > 0 || approach.placed > 0))
             message += " (pearls used " + pearls + ", approach dug " + approach.mined + ", placed " + approach.placed + ")";
         Outcome outcome = new Outcome(body.getX(), body.getY(), body.getZ(), ticks, approach.mined);
         stop(body, StopReason.REPLACED);
@@ -440,6 +453,36 @@ public final class VexOrderTask implements Task {
         if (task != null) {
             task.stop(body, StopReason.BODY_GONE);
         }
+    }
+
+    public void launched(net.minecraft.world.entity.projectile.arrow.AbstractArrow arrow) {
+        if (!(record.order() instanceof VexOrder.Attack attack)) return;
+        var target = attack.original();
+        var now = body.level().getGameTime();
+        com.strata.StrataMod.LOG.info("[strata-arrow] body={} task={} target={} entity={} id={} tick={} velocity={}",
+                body.getUUID(),record.publicId(),target.getUUID(),target.getId(),arrow.getUUID(),now,arrow.getDeltaMovement());
+        approach.launched(now, arrow, target);
+    }
+
+    public static BowRelease bow(NumenPlayer body, LivingEntity target) {
+        var owner = attackOwner(body);
+        return owner != null && owner.opponent == target && !(target instanceof EnderDragon)
+                && CombatTargets.of(target) == CombatTargets.NORMAL ? owner.approach.bow : null;
+    }
+
+    public void contacted(net.minecraft.world.entity.projectile.Projectile arrow, net.minecraft.world.phys.HitResult hit) {
+        approach.contacted(body,arrow,hit);
+    }
+
+    public static VexOrderTask attackOwner(NumenPlayer body) {
+        var task = active(body).task;
+        return task != null && task.record.order() instanceof VexOrder.Attack ? task : null;
+    }
+
+    public static void edited(NumenPlayer body, net.minecraft.core.BlockPos pos, boolean dug) {
+        var owner = active(body).task;
+        if (owner != null && owner.record.order() instanceof VexOrder.Attack)
+            owner.approach.edited(pos, dug);
     }
 
     static boolean ordered(NumenPlayer body, LivingEntity entity) {

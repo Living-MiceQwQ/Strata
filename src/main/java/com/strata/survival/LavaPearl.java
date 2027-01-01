@@ -21,14 +21,15 @@ record LavaPearl(Vec3 facing, int ticks) {
     private static final double GRAVITY = 0.03;
     private static final double AIR_DRAG = 0.99F;
     private static final double SPREAD = 0.0172275;
-    private static final int MAX_FLIGHT = 22;
+    // A 60-block fall leaves about 44 ticks. A pearl must be released near the top.
+    private static final int MAX_FLIGHT = 48;
 
     static LavaPearl aim(NumenPlayer body, LavaTerrain terrain, BlockPos surface) {
         if (teleportDamage(body) >= body.getHealth() + body.getAbsorptionAmount()) {
             return null;
         }
         Vec3 start = body.getEyePosition().add(0, -0.1, 0);
-        Vec3 motion = body.getDeltaMovement();
+        Vec3 motion = body.getKnownMovement();
         Vec3 inherited = body.onGround() ? new Vec3(motion.x, 0, motion.z) : motion;
         var banks = terrain.banks(surface, RANGE, 3);
         for (Vec3 shore : banks.subList(0, Math.min(12, banks.size()))) {
@@ -38,6 +39,35 @@ record LavaPearl(Vec3 facing, int ticks) {
                 if (shot != null) {
                     return shot;
                 }
+            }
+        }
+        return null;
+    }
+
+    static boolean returning(NumenPlayer body, int limit) {
+        if (body.getEnderPearls().isEmpty() || teleportDamage(body)>=body.getHealth()+body.getAbsorptionAmount()) return false;
+        var terrain=new LavaTerrain(body);
+        for (var pearl : body.getEnderPearls()) {
+            if (!pearl.isAlive() || pearl.level()!=body.level()) continue;
+            int ticks=flight(body,terrain,pearl.position(),pearl.getDeltaMovement());
+            if (ticks>0 && ticks<=limit) return true;
+        }
+        return false;
+    }
+
+    static LavaPearl rescue(NumenPlayer body, LavaTerrain terrain, java.util.List<Vec3> pads, int limit) {
+        if (teleportDamage(body) >= body.getHealth()+body.getAbsorptionAmount()) return null;
+        var start = body.getEyePosition().add(0,-.1,0);
+        var v = body.getKnownMovement();
+        for (var pad : pads) {
+            Vec3 delta = pad.subtract(start);
+            if (delta.length() > 80) continue;
+            for (int n=1; n<=Math.min(limit,MAX_FLIGHT); n++) {
+                double factor=.99*(1-Math.pow(.99,n))/.01;
+                Vec3 launch = delta.add(0,2.97*(n-factor),0).scale(1/factor).subtract(v);
+                if (Math.abs(launch.length()-EnderpearlItem.PROJECTILE_SHOOT_POWER)>.4) continue;
+                var shot = assess(body,terrain,start,launch.normalize(),v);
+                if (shot!=null && shot.ticks<=limit) return shot;
             }
         }
         return null;
@@ -88,7 +118,10 @@ record LavaPearl(Vec3 facing, int ticks) {
             }
             if (hit.getType() == HitResult.Type.BLOCK) {
                 // Vanilla teleports to the pearl's previous tick position, not its impact point.
-                return terrain.safeLanding(from, 1.5, 0.07) ? tick : 0;
+                // Fast downward throws can hit from more than 1.5 blocks above the floor.
+                // Verify the actual remaining drop and the hit column, including head clearance.
+                double drop = Math.min(3,body.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SAFE_FALL_DISTANCE));
+                return terrain.safeLanding(from, drop, 0.07) ? tick : 0;
             }
             from = to;
         }

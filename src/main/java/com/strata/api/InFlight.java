@@ -16,7 +16,7 @@ public final class InFlight {
     private JsonObject options;
 
     private static final java.util.List<String> JOBS = java.util.List.of(
-            "numen.move.walk", "numen.work.dig", "numen.build.place", "strata.vex.attack");
+            "strata.move.travel", "numen.work.dig", "numen.build.place", "strata.vex.attack");
 
     public static boolean supports(String name) { return JOBS.contains(name); }
 

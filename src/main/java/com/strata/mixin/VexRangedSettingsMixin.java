@@ -24,7 +24,7 @@ abstract class VexRangedSettingsMixin {
     private void strata$combatBuilding(CallbackInfoReturnable<Boolean> callback) {
         VexBodyControl control = VexBodyControl.active();
         if (control != null && control.target() != null && !control.handsOnly()) {
-            callback.setReturnValue(true);
+            callback.setReturnValue(Boolean.parseBoolean(System.getProperty("strata.vex.scaffolding.enabled", "true")));
         }
     }
 }

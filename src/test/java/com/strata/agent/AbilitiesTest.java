@@ -17,13 +17,13 @@ class AbilitiesTest {
             }
         }
         assertFalse(profile(false,true,true,true).available("numen.move.glide"));
-        assertTrue(new Abilities(false,false,false,true,false,false,false,Set.of()).available("numen.move.glide"));
+        assertFalse(new Abilities(false,false,false,true,false,false,false,Set.of()).available("numen.move.glide"));
     }
 
     @Test void creativeOperatorAndSurvivalChildUseDifferentSkills() {
         var operator = profile(true,true,true,true);
         var child = new Abilities(false,false,false,false,false,false,true,Set.of());
-        for (String name : new String[]{"numen.move.walk","numen.work.dig","strata.work.dig","strata.plan.start",
+        for (String name : new String[]{"strata.move.travel","numen.work.dig","strata.work.dig","strata.plan.start",
                 "strata.needs.list","strata.vex.follow","numen.inv.craft","numen.build.place"}) {
             assertFalse(operator.available(name),name);
             assertTrue(child.available(name),name);
@@ -71,7 +71,9 @@ class AbilitiesTest {
         assertFalse(grounded.available("numen.use.dismount"));
         assertFalse(grounded.available("numen.use.wake"));
         assertFalse(grounded.available("numen.use.glide"));
-        assertTrue(grounded.available("numen.move.glide"));
+        assertFalse(grounded.available("numen.move.glide"));
+        assertFalse(grounded.available("numen.move.walk"));
+        assertTrue(grounded.available("strata.move.travel"));
         assertFalse(grounded.available("numen.work.dig"));
         assertFalse(grounded.available("strata.work.dig"));
         var riding = new Abilities(false,false,true,true,false,false,false,Set.of("busy"));

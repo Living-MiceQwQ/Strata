@@ -25,6 +25,10 @@ abstract class PickupLootMixin {
 
     @WrapMethod(method = "hurtServer")
     private boolean strata$projectileLoss(ServerLevel level, DamageSource cause, float amount, Operation<Boolean> original) {
+        if (cause.getEntity() instanceof NumenPlayer attacker && (Object)this instanceof net.minecraft.server.level.ServerPlayer victim
+                && victim != attacker && (com.strata.tactics.PlayerCombat.denial(attacker.getUUID(), attacker.getOwnerUuid(), victim) != null
+                || !com.dwinovo.numen.api.permission.Permission.judge(attacker,
+                    com.dwinovo.numen.api.permission.Action.attack(victim)).allowed())) return false;
         if (!((Object)this instanceof NumenPlayer b) || !cause.is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE))
             return original.call(level,cause,amount);
         float before = b.getHealth() + b.getAbsorptionAmount();

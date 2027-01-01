@@ -1,19 +1,22 @@
 package com.strata.mixin;
 
-import com.dwinovo.numen.api.combat.Aim;
 import com.dwinovo.numen.api.entity.NumenPlayer;
 import com.strata.tactics.VexBodyControl;
 import com.strata.tactics.CombatTargets;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import com.strata.tactics.ShellShot;
+import com.strata.tactics.BowRelease;
+import com.strata.tactics.VexOrderTask;
+import org.spongepowered.asm.mixin.Unique;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
+import org.spongepowered.asm.mixin.injection.Constant;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
-import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import vexbot.bot.ai.RangedController;
 
@@ -21,23 +24,39 @@ import vexbot.bot.ai.RangedController;
 abstract class VexRangedAimMixin {
     @Shadow @Final private ServerPlayer bot;
 
-    @org.spongepowered.asm.mixin.injection.ModifyConstant(method = "tick",
-            constant = @org.spongepowered.asm.mixin.injection.Constant(doubleValue = 35.0d))
-    private double strata$extendBowRange(double original) {
-        VexBodyControl control = VexBodyControl.active();
-        if (control != null && control.controls(bot)) {
-            return com.strata.tactics.RangedTactics.MAX_BOW_RANGE;
-        }
-        return original;
+    @Shadow public abstract void cancelDraw();
+
+    @Unique
+    private BowRelease strata$bow(LivingEntity target) {
+        var control = VexBodyControl.active();
+        return control != null && control.controls(bot) && bot instanceof NumenPlayer b
+                ? VexOrderTask.bow(b,target) : null;
     }
 
-    @Inject(method = "aimAtTarget", at = @At("HEAD"), cancellable = true)
-    private void strata$assistAim(LivingEntity target, CallbackInfo callback) {
-        Aim aim = strata$shotAim(target);
-        if (aim != null && bot instanceof NumenPlayer body) {
-            body.look().at(aim.lookPoint());
-            callback.cancel();
-        }
+    @Inject(method = "tickBow", at = @At("HEAD"), cancellable = true)
+    private void strata$avoidWall(LivingEntity target, CallbackInfoReturnable<Boolean> callback) {
+        var bow = strata$bow(target);
+        if (bow != null && bow.blocked((NumenPlayer) bot,target) && !bot.isUsingItem())
+            callback.setReturnValue(false);
+    }
+
+    @ModifyConstant(method = "tickBow", constant = @Constant(intValue = 20))
+    private int strata$drawTime(int original, LivingEntity target) {
+        var bow = strata$bow(target);
+        if (bow == null) return original;
+        return bow.threshold((NumenPlayer)bot,original);
+    }
+
+    @ModifyExpressionValue(method = "tickBow", at = @At(value = "INVOKE",
+            target = "Lvexbot/bot/ai/RangedController;isFacingTarget(Lnet/minecraft/world/entity/LivingEntity;F)Z",
+            remap = true))
+    private boolean strata$release(boolean facing, LivingEntity target) {
+        if (!facing) return false;
+        var bow = strata$bow(target);
+        if (bow == null) return true;
+        var decision = bow.check((NumenPlayer)bot,target);
+        if (decision == BowRelease.Decision.CANCEL) cancelDraw();
+        return decision == BowRelease.Decision.FIRE;
     }
 
     @Inject(method = "tickCrossbow", at = @At("HEAD"), cancellable = true)
@@ -60,11 +79,5 @@ abstract class VexRangedAimMixin {
         var control = VexBodyControl.active();
         if (control != null && control.controls(bot) && CombatTargets.of(target) == CombatTargets.HOLD)
             callback.setReturnValue(false);
-    }
-
-    @Unique
-    private Aim strata$shotAim(LivingEntity target) {
-        VexBodyControl control = VexBodyControl.active();
-        return control == null ? null : control.shotAim(bot, target);
     }
 }

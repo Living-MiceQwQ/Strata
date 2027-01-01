@@ -7,9 +7,19 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class NativeLuaEntriesTest {
+    @Test void survivalTravelIsTheOnlyPublicTripAndMigratesOldScripts() {
+        for (String name : new String[]{"numen.move.walk", "numen.move.glide"}) {
+            assertTrue(NativeLuaEntries.retired(name));
+            assertFalse(InFlight.supports(name));
+            assertEquals("strata.move.travel(p)", NativeLuaEntries.resumeCall(name+"(p)"));
+            assertEquals("return strata.move.travel(p)", NativeLuaEntries.projectModule("numen.work","return "+name+"(p)"));
+            assertEquals(name+"_other(p)", NativeLuaEntries.updateReferences(name+"_other(p)"));
+        }
+    }
+
     @Test void everyRecommendedBackgroundJobHasOneSupportedDispatcherEntry() {
         var names = InFlight.publicJobs().split(", ");
-        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("numen.move.walk", "strata.work.dig",
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of("strata.move.travel", "strata.work.dig",
                 "numen.build.place", "strata.vex.attack"), java.util.List.of(names));
         for (var name : names)
             org.junit.jupiter.api.Assertions.assertTrue(InFlight.supports(name.equals("strata.work.dig") ? "numen.work.dig" : name));
@@ -30,20 +40,20 @@ class NativeLuaEntriesTest {
 
     @Test
     void migratingHintsDoesNotChangeOtherNames() {
-        String text = "numen.move.walk(p) numen.work.dig(b) numen.move.away(t, 4) numen.move.away_other(t)";
-        assertEquals("numen.move.walk(p) numen.work.dig(b) strata.vex.retreat(t, 4) numen.move.away_other(t)",
+        String text = "strata.move.travel(p) numen.work.dig(b) numen.move.away(t, 4) numen.move.away_other(t)";
+        assertEquals("strata.move.travel(p) numen.work.dig(b) strata.vex.retreat(t, 4) numen.move.away_other(t)",
                 NativeLuaEntries.updateReferences(text));
     }
 
     @Test
     void restoredNativeCallsAndModulesPassThrough() {
-        String walk = "numen.move.walk({x = 10, y = 64, z = -3})";
+        String walk = "strata.move.travel({x = 10, y = 64, z = -3})";
         String dig = "numen.work.dig({x = 5, y = 64, z = 1}, {count = 1})";
         assertEquals(walk, NativeLuaEntries.resumeCall(walk));
         assertEquals(dig, NativeLuaEntries.resumeCall(dig));
         assertEquals(walk, NativeLuaEntries.projectModule("numen.move", walk));
         assertEquals(dig, NativeLuaEntries.projectModule("numen.work", dig));
-        for (String name : new String[] {"numen.move.walk", "numen.move.explore", "numen.work.dig", "numen.work.mine"}) {
+        for (String name : new String[] {"strata.move.travel", "numen.move.explore", "numen.work.dig", "numen.work.mine"}) {
             assertFalse(NativeLuaEntries.retired(name));
         }
     }
@@ -114,7 +124,7 @@ class NativeLuaEntriesTest {
     void savedStrataTravelUsesNativeArrival() {
         String args = "({x = 10, y = 64, z = -3}, 0)";
         String replay = NativeLuaEntries.resumeCall("strata.vex.travel" + args);
-        assertTrue(replay.contains("return numen.move.walk(destination)"));
+        assertTrue(replay.contains("return strata.move.travel(destination)"));
         assertTrue(replay.endsWith("resume" + args));
         assertTrue(NativeLuaEntries.retired("strata.vex.travel"));
     }

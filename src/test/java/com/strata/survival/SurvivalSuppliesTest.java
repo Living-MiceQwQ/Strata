@@ -53,7 +53,7 @@ class SurvivalSuppliesTest {
         ItemStack bow = new ItemStack(Items.BOW);
         bow.setDamageValue(384 - 39);
         var shortages = SurvivalSupplies.shortages(backpack(shieldWithDurability(17), wings, bow,
-                new ItemStack(Items.BREAD)), List.of());
+                new ItemStack(Items.BREAD), new ItemStack(Items.FIREWORK_ROCKET, 32)), List.of());
         assertEquals("missing", shortages.get("helmet_durability"));
         assertEquals("Low durability: shield (17), elytra (43/432). Low food reserve. "
                         + "Missing water bucket, helmet, chestplate, legging, boots, axe, sword, pickaxe. "
@@ -64,6 +64,70 @@ class SurvivalSuppliesTest {
         assertEquals("Low durability: diamond shovel (120/1561). Missing food, helmet, chestplate, legging, "
                         + "boots, axe, sword, shield, pickaxe. Restock or repair when safe.",
                 SurvivalSupplies.message(SurvivalSupplies.shortages(backpack(shovel, new ItemStack(Items.WATER_BUCKET)), List.of())));
+    }
+
+    @Test
+    void mendingReservesOnePointForRepairWithoutChangingActualDamage() {
+        var mending = net.minecraft.data.registries.VanillaRegistries.createLookup()
+                .lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.MENDING);
+        var shield = shieldWithDurability(30);
+        shield.enchant(mending, 1);
+        assertEquals("29", SurvivalSupplies.shortages(backpack(shield), List.of()).get("shield_durability"));
+        assertFalse(SurvivalSupplies.shortages(backpack(shield), List.of(shieldWithDurability(1)))
+                .containsKey("shield_durability"));
+        var wings = new ItemStack(Items.ELYTRA);
+        wings.enchant(mending, 1);
+        wings.setDamageValue(432 - 44);
+        assertEquals("43/432", SurvivalSupplies.shortages(backpack(wings), List.of()).get("elytra_durability"));
+        wings.setDamageValue(431);
+        assertEquals("0/432", SurvivalSupplies.shortages(backpack(wings), List.of()).get("elytra_durability"));
+        assertFalse(GearDurability.reserved(shieldWithDurability(1)));
+        for (var item : List.of(Items.DIAMOND_PICKAXE, Items.DIAMOND_CHESTPLATE, Items.BOW, Items.SHIELD)) {
+            var stack = new ItemStack(item);
+            stack.enchant(mending, 1);
+            stack.setDamageValue(stack.getMaxDamage() - 2);
+            assertFalse(GearDurability.reserved(stack));
+            stack.setDamageValue(stack.getMaxDamage() - 1);
+            assertTrue(GearDurability.reserved(stack));
+            assertFalse(com.strata.navigation.ToolSelection.isUsable(stack));
+            assertEquals(1, stack.getMaxDamage() - stack.getDamageValue());
+            var slot = item == Items.DIAMOND_CHESTPLATE ? net.minecraft.world.entity.EquipmentSlot.CHEST
+                    : net.minecraft.world.entity.EquipmentSlot.MAINHAND;
+            var fresh = new ItemStack(item);
+            assertEquals(-1, GearReplacement.bestSpare(List.of(stack, stack.copy()), fresh, stack, slot, null));
+            assertEquals(2, GearReplacement.bestSpare(List.of(stack, stack.copy(), fresh), fresh, stack, slot, null));
+        }
+    }
+
+    @Test
+    void stowingAvoidsSelectedSlotAndNeverOverwritesFullArmorStorage() {
+        var items = new ArrayList<>(Collections.nCopies(36, ItemStack.EMPTY));
+        var main = net.minecraft.world.entity.EquipmentSlot.MAINHAND;
+        var chest = net.minecraft.world.entity.EquipmentSlot.CHEST;
+        assertEquals(9, GearReplacement.storageSlot(items, 0, main));
+        Collections.fill(items, new ItemStack(Items.COBBLESTONE));
+        assertEquals(-1, GearReplacement.storageSlot(items, 0, chest));
+        assertEquals(35, GearReplacement.storageSlot(items, 0, main));
+        Collections.fill(items, new ItemStack(Items.STICK));
+        assertEquals(35, GearReplacement.storageSlot(items, 0, main));
+        items.set(1, ItemStack.EMPTY);
+        assertEquals(1, GearReplacement.storageSlot(items, 0, chest));
+    }
+
+    @Test
+    void rocketReserveRequiresElytraAndCountsOffhand() {
+        var wings = new ItemStack(Items.ELYTRA);
+        var rockets = new ItemStack(Items.FIREWORK_ROCKET, 31);
+        String key = "firework_rockets";
+        assertFalse(SurvivalSupplies.shortages(backpack(rockets), List.of()).containsKey(key));
+        assertEquals("missing", SurvivalSupplies.shortages(backpack(wings), List.of()).get(key));
+        var low = SurvivalSupplies.shortages(backpack(rockets), List.of(wings));
+        assertEquals("31", low.get(key));
+        assertEquals("Low firework rockets (31/32). Restock or repair when safe.",
+                SurvivalSupplies.message(java.util.Map.of(key, low.get(key))));
+        assertFalse(SurvivalSupplies.shortages(backpack(rockets),
+                List.of(wings, new ItemStack(Items.FIREWORK_ROCKET)), low).containsKey(key));
     }
 
     private static List<ItemStack> backpack(ItemStack... items) {

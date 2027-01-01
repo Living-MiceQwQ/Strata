@@ -144,7 +144,7 @@ public record Abilities(boolean creative, boolean spectator, boolean fly, boolea
             return remote() && !blocked.contains("place") && !blocked.contains("break");
         }
         if (name.equals("numen.move.fly")) return fly && !spectator && !blocked.contains("busy");
-        if (name.equals("numen.move.glide")) return glide && !creative && !spectator && !blocked.contains("busy");
+        if (name.equals("numen.move.glide") || name.equals("numen.move.walk")) return false;
         if (name.startsWith("numen.creative.")) return creative;
         if (name.startsWith("numen.mc.") && blocked.contains("commands")) return false;
         if (name.equals("strata.vex.attack") && blocked.contains("combat")) return false;

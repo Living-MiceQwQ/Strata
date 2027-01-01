@@ -81,7 +81,7 @@ public final class RouteAdvice {
             text = (unshielded ? "No shield in hand. Use a boat for this open water crossing. "
                     : "Your route crosses at least 40 blocks of open surface water. A boat would be faster. ")
                     + (packed ? "You have a boat." : "Consider making one.")
-                    + " Check the landing place and board before requesting a boat trip.";
+                    + " With a clear crossing and landing, strata.move.travel can deploy a plain boat automatically.";
         }
         if (!issued.add(hint)) return;
         events.emit(body, EVENT, Map.of("task_id", record.publicId(), "kind_of_advice", hint.kind()),
@@ -103,7 +103,7 @@ public final class RouteAdvice {
         }
         if (issued.add(new Hint("boat",destination,false))) {
             events.emit(body, EVENT, Map.of("task_id",record.publicId(),"kind_of_advice","boat"),
-                    "Open water ahead with a visible landing. A carried plain boat can be used by walk. No boat crafted.", false);
+                    "Open water ahead with a visible landing. strata.move.travel can deploy a carried plain boat. No boat crafted.", false);
         }
     }
 

@@ -36,6 +36,7 @@ abstract class NumenWalkMixin extends AbstractCompanionTask<MoveToTaskRecord, Wa
     @Shadow private Destination destination;
     @Shadow private void renewLease() {}
 
+    @Unique private com.strata.navigation.TravelPlanner strata$flight;
     @Unique private final WalkLimits strata$band = WalkLimits.current();
 
     @com.llamalad7.mixinextras.injector.ModifyExpressionValue(method="onStart",at=@At(value="INVOKE",
@@ -53,7 +54,7 @@ abstract class NumenWalkMixin extends AbstractCompanionTask<MoveToTaskRecord, Wa
     @Unique private long strata$legStarted;
 
     @Unique private void strata$stage() {
-        if (nav==null || r.travel!=Travel.WALK || strata$legs>=8 || !"numen.move.walk".equals(r.getToolName())
+        if (nav==null || r.travel!=Travel.WALK || strata$legs>=8 || !"strata.move.travel".equals(r.getToolName())
                 || r.arrival.how()==Arrival.How.AWAY || destination==null) return;
         if (r.arrival.to() instanceof Where.Cell) {
             if (r.arrival.range()>8) return;
@@ -148,7 +149,9 @@ abstract class NumenWalkMixin extends AbstractCompanionTask<MoveToTaskRecord, Wa
     @Inject(method = "onStart", at = @At("RETURN"))
     private void strata$bindOnStart(CallbackInfo callback) {
         if (destination != null) strata$captureEntity();
-        strata$stage();
+        if (nav!=null && destination!=null && strata$band==null)
+            strata$flight=com.strata.navigation.TravelPlanner.begin(player,r,destination);
+        if (strata$flight==null) strata$stage();
     }
 
     @Unique
@@ -174,9 +177,40 @@ abstract class NumenWalkMixin extends AbstractCompanionTask<MoveToTaskRecord, Wa
             result.setReturnValue(TaskState.FAILED);
             return;
         }
+        if (strata$flight!=null) {
+            if (strata$flight.pending()) {
+                var air=strata$flight.poll(player);
+                if (strata$flight.pending()) {
+                    result.setReturnValue(TaskState.RUNNING);
+                    return;
+                }
+                if (air!=null) {
+                    stopNav();
+                    nav=air;
+                } else {
+                    strata$flight=null;
+                    strata$stage();
+                }
+            }
+            if (strata$flight!=null && strata$flight.flying()) {
+                var status=strata$flight.continueFlight(player) ? nav.tick() : Trip.Status.FAILED;
+                if (status==Trip.Status.RUNNING) {
+                    if (nav.progressing()) renewLease();
+                } else {
+                    stopNav();
+                    strata$flight.cancel(player);
+                    strata$flight=status==Trip.Status.ARRIVED
+                            ? com.strata.navigation.TravelPlanner.begin(player,r,destination) : null;
+                    nav=Trip.to(player,destination.goal(),Walking.spec(player.level()),destination.toward());
+                    if (strata$flight==null) strata$stage();
+                }
+                result.setReturnValue(TaskState.RUNNING);
+                return;
+            }
+        }
         if (strata$crossing == null && nav != null && strata$band == null && strata$landing == null
                 && strata$portal == null && strata$seaPlan == null && strata$seaPassage == null
-                && r.travel == Travel.WALK && r.sailing && "numen.move.walk".equals(r.getToolName())
+                && r.travel == Travel.WALK && r.sailing && "strata.move.travel".equals(r.getToolName())
                 && r.arrival.to() instanceof Where.Cell cell && r.arrival.how() != Arrival.How.AWAY
                 && r.arrival.range() <= 4 && player.level().getGameTime() >= strata$nextShoreCheck) {
             strata$nextShoreCheck = player.level().getGameTime() + 4;
@@ -321,6 +355,7 @@ abstract class NumenWalkMixin extends AbstractCompanionTask<MoveToTaskRecord, Wa
 
     @Inject(method = "cleanup", at = @At("HEAD"))
     private void strata$clearMovement(CallbackInfo callback) {
+        if (strata$flight!=null) strata$flight.cancel(player);
         if (strata$crossing != null) strata$crossing.stop();
         if (strata$seaPlan != null) strata$seaPlan.cancel();
         if (strata$seaPassage != null) strata$seaPassage.stop(player);

@@ -35,14 +35,6 @@ abstract class VexSwordTargetingMixin {
     @Shadow @Final private ServerPlayer bot;
     @Shadow private LivingEntity target;
 
-    // AttackRoute accounts for Numen's edits. Native tunnels would bypass its ledger.
-    @ModifyExpressionValue(method = "tickSpecials", at = @At(value = "INVOKE",
-            target = "Lvexbot/EffectiveSettings;mineToTarget()Z"), require = 1, allow = 1)
-    private boolean strata$routeDiggingThroughNumen(boolean enabled) {
-        var control = VexBodyControl.active();
-        return enabled && (control == null || !control.controls(bot));
-    }
-
     @Inject(method = "tickUpkeep", at = @At("HEAD"), cancellable = true)
     private void strata$pendingShot(CallbackInfoReturnable<Boolean> result) {
         var control = VexBodyControl.active();

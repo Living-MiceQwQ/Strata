@@ -1,5 +1,6 @@
 package com.strata.navigation;
 
+import com.strata.survival.GearDurability;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -58,7 +59,7 @@ public final class ToolSelection {
 
     public static boolean isUsable(ItemStack stack) {
         if (stack == null || stack.isEmpty()) return false;
-        return !stack.isDamageableItem() || stack.getDamageValue() < stack.getMaxDamage();
+        return !stack.isDamageableItem() || GearDurability.usable(stack) > 0;
     }
 
     /**
@@ -95,24 +96,27 @@ public final class ToolSelection {
                           BiPredicate<ItemStack, BlockState> effective,
                           Predicate<BlockState> softStone) {
         if (inventory == null || state == null) return defaultSlot;
-        boolean hasEffective = false;
+        boolean replaceDefault = defaultSlot >= 0 && defaultSlot < inventory.size()
+                && inventory.get(defaultSlot) != null && GearDurability.reserved(inventory.get(defaultSlot));
+        int fallback = -1;
         int stonePickSlot = -1;
         for (int i = 0; i < inventory.size(); i++) {
             ItemStack s = inventory.get(i);
             if (s == null || s.isEmpty() || !isUsable(s)) continue;
             if (effective.test(s, state)) {
-                hasEffective = true;
+                if (fallback < 0 || replaceDefault && !inventory.get(fallback).isCorrectToolForDrops(state)
+                        && s.isCorrectToolForDrops(state)) fallback = i;
                 if (stonePickSlot < 0 && s.is(Items.STONE_PICKAXE)) {
                     stonePickSlot = i;
                 }
             }
         }
-        if (!hasEffective) {
+        if (fallback < 0) {
             return safeNonDamageableSlot(inventory);
         }
         if (softStone.test(state) && stonePickSlot >= 0) {
             return stonePickSlot;
         }
-        return defaultSlot;
+        return replaceDefault ? fallback : defaultSlot;
     }
 }

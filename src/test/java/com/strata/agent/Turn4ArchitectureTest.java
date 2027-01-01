@@ -133,5 +133,8 @@ class Turn4ArchitectureTest {
         assertFalse(core.contains("strata.plan.start()"));
         assertTrue(core.contains("ONE window"));
         assertTrue(core.contains("Hands-off"));
+        assertTrue(core.contains("strata.move.travel"));
+        assertFalse(core.contains("numen.move.walk") || core.contains("numen.move.glide"));
+        assertTrue(core.contains("lethal fall"));
     }
 }

@@ -138,7 +138,7 @@ public final class FireEscapeChain implements Task, Reflex {
             stage = Stage.PEARL;
         }
         if (stage == Stage.PEARL) {
-            if (!threwPearl && throwToShore(body, terrain)) {
+            if (!threwPearl && !AirRescue.of(body).awaitingPearl(body) && throwToShore(body, terrain)) {
                 return;
             }
             stage = Stage.POTION;
@@ -238,6 +238,12 @@ public final class FireEscapeChain implements Task, Reflex {
     }
 
     private boolean throwToShore(NumenPlayer body, LavaTerrain terrain) {
+        if (!body.getEnderPearls().isEmpty()) return false;
+        var order=com.dwinovo.numen.api.task.CompanionTickDispatcher.currentTaskFor(body.getUUID());
+        if ((order instanceof com.strata.tactics.VexOrderRecord vex && vex.attacks()
+                || !com.strata.tactics.CombatEngagement.of(body).activeTarget().isEmpty())
+                && !com.strata.tactics.TacticalSettings.maySpendTacticalPearl(body.getInventory().countItem(Items.ENDER_PEARL)))
+            return false;
         if (find(body, stack -> stack.is(Items.ENDER_PEARL) && !body.getCooldowns().isOnCooldown(stack)) < 0) {
             return false;
         }
@@ -282,7 +288,7 @@ public final class FireEscapeChain implements Task, Reflex {
         return false;
     }
 
-    private static boolean fireResistancePotion(ItemStack stack) {
+    static boolean fireResistancePotion(ItemStack stack) {
         if (!stack.is(Items.POTION)) {
             return false;
         }
